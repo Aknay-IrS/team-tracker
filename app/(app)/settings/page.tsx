@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { AppearanceCard } from "@/components/settings/appearance-card";
 import { SecurityCard } from "@/components/settings/security-card";
+import { NotificationsCard } from "@/components/settings/notifications-card";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { requireUser } from "@/lib/auth";
 
@@ -25,6 +26,7 @@ export default function SettingsPage() {
         <SettingsSection title="Appearance" description="Theme and accent colour. Saved on this device only.">
           <AppearanceCard />
         </SettingsSection>
+        <NotificationsCard />
         <SettingsSection title="Security" description="Your password and the devices you're signed in on.">
           <SecurityCard />
         </SettingsSection>

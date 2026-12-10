@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
   // Native / WASM packages stay out of the server bundle.
   serverExternalPackages: ["@node-rs/argon2", "@electric-sql/pglite", "exceljs", "jspdf", "jspdf-autotable"],
   experimental: {
-    serverActions: { bodySizeLimit: "256kb" },
+    serverActions: { bodySizeLimit: "4.5mb" },
   },
   turbopack: {
     root: __dirname,

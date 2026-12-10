@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/page-header";
 import { ProjectDialog } from "@/components/projects/project-dialog";
 import { ProjectBoard } from "@/components/projects/project-board";
+import { StatusesButton } from "@/components/projects/statuses-dialog";
 import { prettyDay } from "@/components/projects/dates";
 import {
   MemberStack,
@@ -123,6 +124,7 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
               <DownloadIcon /> Export
             </Link>
           </Button>
+          <StatusesButton projectId={project.id} canManage={project.canManage} />
           {project.canManage && (
             <ProjectDialog members={members} project={project} currentUserId={user.id}>
               <Button variant="outline" size="sm">
@@ -158,9 +160,9 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
       </dl>
 
       {/* Views */}
-      <Tabs defaultValue="board" className="gap-4">
+      <Tabs defaultValue="board" className="min-w-0 gap-4">
         <div className="border-b">
-          <TabsList variant="line" className="h-9 gap-4 p-0">
+          <TabsList variant="line" className="h-9 max-w-full justify-start gap-4 overflow-x-auto overflow-y-hidden p-0 [scrollbar-width:none]">
             <TabsTrigger value="board" className={TAB_CLASS}>
               Board
             </TabsTrigger>

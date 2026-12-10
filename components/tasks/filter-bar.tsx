@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { COLOR_CLASSES, PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL } from "@/lib/constants";
 import { PriorityIcon, STATUS_STYLE } from "./badges";
+import { listLabelOptions, type LabelOption } from "@/app/actions/board";
 
 type Counts = { all: number; once: number; daily: number; weekly: number };
 
@@ -45,6 +46,19 @@ export function TaskFilterBar({
   const [pending, startTransition] = useTransition();
   const [q, setQ] = useState(params.get("q") ?? "");
   const lastPushedQ = useRef(params.get("q") ?? "");
+  const [labels, setLabels] = useState<LabelOption[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    listLabelOptions()
+      .then((res) => {
+        if (!cancelled && res.ok) setLabels(res.labels);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const list = (k: string) => (params.get(k) ?? "").split(",").filter(Boolean);
 
@@ -87,9 +101,10 @@ export function TaskFilterBar({
   const selProjects = list("project");
   const selStatus = list("status");
   const selPriority = list("priority");
+  const selLabels = list("label");
   const assignee = params.get("assignee") ?? "";
   const paused = params.get("paused") === "1";
-  const active = Boolean(q || selProjects.length || selStatus.length || selPriority.length || assignee || paused);
+  const active = Boolean(q || selProjects.length || selStatus.length || selPriority.length || selLabels.length || assignee || paused);
 
   const assigneeLabel =
     assignee === "me"
@@ -195,6 +210,31 @@ export function TaskFilterBar({
           ))}
         </FilterMenu>
 
+        <FilterMenu label="Label" count={selLabels.length}>
+          {labels === null ? (
+            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Loading labels…</DropdownMenuLabel>
+          ) : labels.length === 0 ? (
+            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+              No labels yet. Add them from a task’s panel.
+            </DropdownMenuLabel>
+          ) : (
+            <>
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Tasks with any of</DropdownMenuLabel>
+              {labels.map((l) => (
+                <DropdownMenuCheckboxItem
+                  key={l.id}
+                  checked={selLabels.includes(l.id)}
+                  onCheckedChange={() => toggleIn("label", l.id)}
+                  onSelect={(e) => e.preventDefault()}
+                >
+                  <span className={cn("size-2 rounded-full", (COLOR_CLASSES[l.color] ?? COLOR_CLASSES.slate).dot)} aria-hidden />
+                  <span className="truncate">{l.name}</span>
+                </DropdownMenuCheckboxItem>
+              ))}
+            </>
+          )}
+        </FilterMenu>
+
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -231,7 +271,7 @@ export function TaskFilterBar({
               setQ("");
               lastPushedQ.current = "";
               update((p) => {
-                for (const k of ["q", "project", "status", "priority", "assignee", "paused"]) p.delete(k);
+                for (const k of ["q", "project", "status", "priority", "label", "assignee", "paused"]) p.delete(k);
               });
             }}
           >

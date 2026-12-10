@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useMemo, useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { AlertCircleIcon, CalendarIcon, CheckIcon, ChevronDownIcon, PauseIcon, Trash2Icon, UserIcon, XIcon } from "lucide-react";
@@ -32,7 +33,19 @@ import { PRIORITY_LABEL, STATUSES, STATUS_LABEL } from "@/lib/constants";
 import { bulkSetStatus, deleteTasks, setTaskStatus, toggleCheckin } from "@/app/actions/work";
 import type { Member, TaskView } from "@/lib/data";
 import type { TaskStatus } from "@/lib/db/schema";
-import { CadenceBadge, LOZENGE, PriorityIcon, ProjectPill, STATUS_STYLE } from "./badges";
+import {
+  CadenceBadge,
+  ChecklistBadge,
+  LabelChips,
+  LOZENGE,
+  PriorityIcon,
+  ProjectPill,
+  SizeBadge,
+  STATUS_STYLE,
+  TaskKey,
+  WaitingBadge,
+} from "./badges";
+import { getTaskMeta, type TaskMetaResult } from "@/app/actions/board";
 import type { ProjectOption } from "./task-dialog";
 import { useOpenTask } from "@/components/task-panel/use-open-task";
 
@@ -135,10 +148,34 @@ export function TaskList({
   const today = useToday(todayProp);
   const { open: openTask } = useOpenTask();
 
+  // Label filter (`?label=id,id`, set by the filter bar): tasks with any of the labels.
+  const labelParam = useSearchParams().get("label") ?? "";
+  const shown = useMemo(() => {
+    const wanted = labelParam.split(",").filter(Boolean);
+    return wanted.length ? optimistic.filter((t) => t.labelIds.some((l) => wanted.includes(l))) : optimistic;
+  }, [optimistic, labelParam]);
+
+  // Labels, checklist progress and "waiting" counts, refreshed with the tasks.
+  const [meta, setMeta] = useState<TaskMetaResult | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const ids = tasks.map((t) => t.id);
+    if (!ids.length) return;
+    getTaskMeta(ids.slice(0, 1000))
+      .then((res) => {
+        if (!cancelled && res.ok) setMeta(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [tasks]);
+  const labelsById = useMemo(() => new Map((meta?.labels ?? []).map((l) => [l.id, l])), [meta]);
+
   // Drop selections for tasks that no longer exist.
   const visibleSelected = useMemo(
-    () => new Set([...selected].filter((id) => optimistic.some((t) => t.id === id))),
-    [selected, optimistic],
+    () => new Set([...selected].filter((id) => shown.some((t) => t.id === id))),
+    [selected, shown],
   );
 
   const run = (action: Optimistic, call: () => Promise<{ ok: boolean; error?: string }>, success?: string) => {
@@ -168,9 +205,9 @@ export function TaskList({
       return n;
     });
 
-  const allSelected = optimistic.length > 0 && visibleSelected.size === optimistic.length;
+  const allSelected = shown.length > 0 && visibleSelected.size === shown.length;
 
-  if (!optimistic.length) {
+  if (!shown.length) {
     return (
       <p className="rounded-lg border border-dashed bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground">
         {emptyMessage}
@@ -187,12 +224,12 @@ export function TaskList({
             <Checkbox
               aria-label="Select all tasks"
               checked={allSelected ? true : visibleSelected.size ? "indeterminate" : false}
-              onCheckedChange={(v) => setSelected(v ? new Set(optimistic.map((t) => t.id)) : new Set())}
+              onCheckedChange={(v) => setSelected(v ? new Set(shown.map((t) => t.id)) : new Set())}
             />
             <span className="w-[18px]" aria-hidden />
             <span className="flex-1 font-medium tabular-nums">
               {visibleSelected.size ? `${visibleSelected.size} of ` : ""}
-              {optimistic.length} task{optimistic.length === 1 ? "" : "s"}
+              {shown.length} task{shown.length === 1 ? "" : "s"}
             </span>
             <div className="hidden items-center gap-4 text-[11px] font-medium tracking-wide uppercase sm:flex" aria-hidden>
               {showProject && <span className={cn("hidden lg:block", COL.projectLg)}>Project</span>}
@@ -205,12 +242,14 @@ export function TaskList({
         )}
 
         <ul className="divide-y">
-          {optimistic.map((t) => {
+          {shown.map((t) => {
             const done = t.cadence === "once" ? t.status === "done" : t.doneThisPeriod;
             const overdue = Boolean(
               t.cadence === "once" && t.status !== "done" && t.dueDate && today && t.dueDate < today,
             );
             const isSelected = visibleSelected.has(t.id);
+            const m = meta?.meta[t.id];
+            const labels = t.labelIds.map((id) => labelsById.get(id)).filter((l) => l !== undefined);
             return (
               <li
                 key={t.id}
@@ -256,7 +295,7 @@ export function TaskList({
                 <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
                   {/* Title + inline notes preview */}
                   <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{t.key}</span>
+                    <TaskKey value={t.key} />
                     <button
                       type="button"
                       onClick={() => openTask(t.key)}
@@ -268,6 +307,14 @@ export function TaskList({
                     >
                       {t.title}
                     </button>
+                    {(labels.length > 0 || t.size || m?.checklist || (m?.waiting ?? 0) > 0) && (
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {labels.length > 0 && <LabelChips labels={labels} compact />}
+                        {t.size && <SizeBadge size={t.size} className="h-4 min-w-4 text-[10px]" />}
+                        {m?.checklist && <ChecklistBadge done={m.checklist.done} total={m.checklist.total} />}
+                        {(m?.waiting ?? 0) > 0 && <WaitingBadge count={m!.waiting} className="h-4 px-1 text-[10px]" />}
+                      </span>
+                    )}
                     {t.paused && (
                       <span className={cn(LOZENGE, "shrink-0 bg-muted text-muted-foreground ring-1 ring-border ring-inset")}>
                         <PauseIcon className="size-3" aria-hidden /> Paused

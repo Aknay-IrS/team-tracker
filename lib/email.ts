@@ -71,3 +71,80 @@ export async function sendCodeEmail(to: string, name: string, kind: CodeEmailKin
   const { subject, html, text } = renderCodeEmail(kind, code, name, link);
   await deliver(to, subject, html, text);
 }
+
+/* ─── Notification emails (Notifications agent) ──────────────────────────────
+ * Only the task key and title ever go into these emails: never notes or
+ * comment text. Every item links to `/t/<KEY>`.
+ */
+
+export type NotificationEmailKind = "mention" | "assigned";
+
+const taskLink = (key: string) => `${appUrl()}/t/${encodeURIComponent(key)}`;
+
+function notificationShell(inner: string) {
+  const brand = escapeHtml(appName());
+  return `<!doctype html><html><body style="margin:0;background:#f6f6f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,sans-serif;color:#1c1c24">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:40px 16px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fff;border:1px solid #e8e8ee;border-radius:16px;padding:36px">
+<tr><td style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#6b6b80;font-weight:600">${brand}</td></tr>
+${inner}
+<tr><td style="padding-top:28px;font-size:12px;line-height:1.6;color:#8a8a9c">You can turn these emails off in Settings → Notifications.</td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+/** Instant email for a mention or an assignment. */
+export async function sendNotificationEmail(input: {
+  to: string;
+  name: string;
+  kind: NotificationEmailKind;
+  actorName: string;
+  taskKey: string;
+  taskTitle: string;
+}) {
+  const { to, name, kind, actorName, taskKey, taskTitle } = input;
+  const link = taskLink(taskKey);
+  const verb = kind === "mention" ? "mentioned you on" : "assigned you to";
+  const subject = `${kind === "mention" ? "Mentioned" : "Assigned"}: ${taskKey} ${taskTitle}`.slice(0, 160);
+  const html = notificationShell(`
+<tr><td style="padding-top:22px;font-size:15px;line-height:1.6;color:#4a4a5c">Hi ${escapeHtml(name)}, ${escapeHtml(actorName)} ${verb}</td></tr>
+<tr><td style="padding-top:10px;font-size:18px;font-weight:600;line-height:1.4"><span style="font-family:'SF Mono',Menlo,Consolas,monospace;font-size:13px;color:#6b6b80;margin-right:8px">${escapeHtml(taskKey)}</span>${escapeHtml(taskTitle)}</td></tr>
+<tr><td style="padding-top:24px"><a href="${link}" style="display:inline-block;background:#3b2fa6;color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:11px 20px;border-radius:10px">Open task</a></td></tr>`);
+  const text = `Hi ${name}, ${actorName} ${verb} ${taskKey}: ${taskTitle}\n\nOpen task: ${link}`;
+  await deliver(to, subject, html, text);
+}
+
+export type DigestItem = { sentence: string; at: Date };
+/** One group in the digest: a task (key + title), or a task-less item with its own app path (e.g. a weekly report). */
+export type DigestTask = { key: string | null; title: string; href?: string; items: DigestItem[] };
+const digestLink = (t: DigestTask) => (t.href ? `${appUrl()}${t.href}` : taskLink(t.key ?? ""));
+const keySpan = (key: string | null, size: number) =>
+  key ? `<span style="font-family:'SF Mono',Menlo,Consolas,monospace;font-size:${size}px;color:#6b6b80;margin-right:6px">${escapeHtml(key)}</span>` : "";
+
+/** Daily digest of unread notifications, grouped by task. */
+export async function sendDigestEmail(input: { to: string; name: string; tasks: DigestTask[]; total: number }) {
+  const { to, name, tasks, total } = input;
+  const inbox = `${appUrl()}/inbox`;
+  const subject = `Daily digest: ${total} unread update${total === 1 ? "" : "s"}`;
+  const blocks = tasks
+    .map(
+      (t) => `<tr><td style="padding-top:18px">
+<a href="${digestLink(t)}" style="color:#1c1c24;text-decoration:none;font-size:15px;font-weight:600">${keySpan(t.key, 12)}${escapeHtml(t.title)}</a>
+<ul style="margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.6;color:#4a4a5c">${t.items.map((i) => `<li>${escapeHtml(i.sentence)}</li>`).join("")}</ul>
+</td></tr>`,
+    )
+    .join("");
+  const html = notificationShell(`
+<tr><td style="padding-top:22px;font-size:20px;font-weight:600">Your daily digest</td></tr>
+<tr><td style="padding-top:8px;font-size:15px;line-height:1.6;color:#4a4a5c">Hi ${escapeHtml(name)}, here's what you missed in the last 24 hours.</td></tr>
+${blocks}
+<tr><td style="padding-top:26px"><a href="${inbox}" style="display:inline-block;background:#3b2fa6;color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:11px 20px;border-radius:10px">Open inbox</a></td></tr>`);
+  const text = [
+    `Your daily digest`,
+    ``,
+    `Hi ${name}, here's what you missed in the last 24 hours.`,
+    ...tasks.flatMap((t) => [``, t.key ? `${t.key} ${t.title}` : t.title, ...t.items.map((i) => `  - ${i.sentence}`), `  ${digestLink(t)}`]),
+    ``,
+    `Open inbox: ${inbox}`,
+  ].join("\n");
+  await deliver(to, subject, html, text);
+}

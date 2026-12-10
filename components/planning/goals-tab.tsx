@@ -1,9 +1,12 @@
-import { TargetIcon } from "lucide-react";
-import { EmptyState } from "@/components/page-header";
+import { requireUser } from "@/lib/auth";
+import { canAccessProject } from "@/lib/data";
+import { loadGoals } from "@/lib/planning";
+import { GoalsView } from "./goals-view";
 
-/** Stub: project goals (Planning agent). */
-export function GoalsTab({ projectId, canManage }: { projectId: string; canManage: boolean }) {
-  void projectId;
-  void canManage;
-  return <EmptyState icon={TargetIcon} title="Goals" description="Track outcomes and link tasks to them. Coming soon." />;
+/** Project "Goals" tab: goal cards with progress and linked tasks. */
+export async function GoalsTab({ projectId, canManage }: { projectId: string; canManage: boolean }) {
+  const user = await requireUser();
+  if (!(await canAccessProject(user, projectId))) return null;
+  const data = await loadGoals(user, projectId);
+  return <GoalsView projectId={projectId} canManage={canManage} data={data} />;
 }

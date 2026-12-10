@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "./db";
 import { readSession } from "./session";
+import { syncDbConfig } from "./db/external";
 import type { Role } from "./db/schema";
 
 export type CurrentUser = {
@@ -20,6 +21,7 @@ export type CurrentUser = {
  * for this request (deduplicated per render with React `cache`).
  */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  await syncDbConfig(); // bring-your-own database routing (cached 30 s)
   const session = await readSession();
   if (!session) return null;
   const [user] = await db.select().from(schema.users).where(eq(schema.users.id, session.userId)).limit(1);

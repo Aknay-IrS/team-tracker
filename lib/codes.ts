@@ -77,7 +77,8 @@ export async function issueCode(
   const kind = opts.invite ? "invite" : purpose === "verify_email" ? "verify" : "reset";
   try {
     await sendCodeEmail(user.email, user.name, kind, code);
-  } catch {
+  } catch (err) {
+    console.error("[codes] could not send the code email:", err);
     return { ok: false, error: "We couldn't send the email. Try again in a moment." };
   }
   return { ok: true };

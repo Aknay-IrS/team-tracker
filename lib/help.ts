@@ -87,13 +87,22 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
             "Use the tabs to show all tasks or only one type.",
             "Search looks in task titles and notes.",
             "Filter by project, status, priority and assignee. Filters combine.",
+            "Filter by label to see tasks tagged with any of the chosen labels.",
             "Turn on Show paused to see recurring tasks that have been paused.",
+            "Press ⌘K (Ctrl+K on Windows) anywhere to jump to a task by its ID or title, or to a project, person or page.",
+          ],
+        },
+        {
+          title: "Task IDs and the task panel",
+          points: [
+            "Every task has an ID like WEB-12: the project's key and a number. Personal tasks use T, like T-4.",
+            "Click a task's title to open it in a panel on the right. Edit fields, add a checklist, labels, comments and files, log time, and see its full history.",
+            "Use the link icon next to the ID to copy a shareable link to the task.",
           ],
         },
         {
           title: "Editing and bulk changes",
           points: [
-            "Click a task's title to open it and edit any field.",
             "Tick the checkboxes on the left to select several tasks, then use the toolbar to change their status or delete them.",
             "Deleting is permanent and also removes the task's check-in history.",
           ],
@@ -101,7 +110,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
         {
           title: "Pausing a routine",
           body: [
-            "Open a daily or weekly task and choose Pause. Paused routines stop appearing in Today and This week, and keep their history. Resume them the same way.",
+            "Open a daily or weekly task, click Edit, and choose Pause. Paused routines stop appearing in Today and This week, and keep their history. Resume them the same way.",
           ],
         },
         {
@@ -155,9 +164,34 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           title: "Board",
           points: [
             "One-off tasks are grouped by status: To do, In progress, Blocked and Done.",
-            "To move a card, open its ••• menu and choose Move to.",
+            "Drag a card to move it to another column or reorder it. On a phone, press and hold a card first.",
+            "With a keyboard, focus a card's grip handle, press Space to pick it up, use the arrow keys to move it, then Space to drop it or Escape to cancel.",
+            "You can also open a card's ••• menu and choose Move to.",
+            "Cards show labels, size, checklist progress, and a Waiting badge when the task is waiting on another task.",
             "Use + at the top of a column, or New task, to add a task to this project.",
             "Click a card's title to open and edit it.",
+          ],
+        },
+        {
+          title: "Your own columns",
+          body: [
+            "The owner or an admin can click Columns to rename, add, reorder or remove board columns, like Review or QA. Each column counts as one of the four statuses (To do, In progress, Blocked, Done), so progress and reports keep working.",
+          ],
+        },
+        {
+          title: "Backlog and cycles",
+          points: [
+            "A cycle is a 1- or 2-week block of planned work. The owner or an admin creates cycles with New cycle and starts one with Start cycle. Only one can be active at a time.",
+            "The Backlog is every unfinished one-off task that isn't in a cycle. Use a task's Move to menu to put it in a cycle or back in the backlog.",
+            "Sizes S, M and L count as 1, 2 and 3 points. The active cycle shows points done and days left.",
+            "Complete cycle moves unfinished tasks into the next planned cycle, or back to the backlog if there isn't one. Cycles whose end date has passed are completed automatically each morning, and the next planned cycle starts.",
+            "The burndown chart shows the points remaining each day against an ideal straight line.",
+          ],
+        },
+        {
+          title: "Goals",
+          body: [
+            "A goal groups tasks under an outcome, like \"Launch new pricing\". Create one with New goal, then Add tasks to link the project's tasks. Progress is linked tasks done out of all linked tasks. Mark achieved when it's done.",
           ],
         },
         {
@@ -178,11 +212,127 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
         {
           title: "Manage and Export",
           points: [
-            "Manage (owner or admin) edits the name, colour, dates, status and members.",
+            "Manage (owner or admin) edits the name, key, colour, dates, status and members. The key is the prefix of the project's task IDs, like WEB in WEB-12.",
             "Export downloads this project's tasks in the format you choose.",
           ],
         },
       ],
+    },
+  },
+  {
+    match: (p) => /^\/t\/[^/]+$/.test(p),
+    page: {
+      title: "Task",
+      summary: "One task with everything about it. Share this page's link with anyone who can see the task.",
+      topics: [
+        {
+          title: "What's on a task",
+          points: [
+            "Planning: size (S, M, L), goal and cycle.",
+            "Checklist: small steps. Promote to task turns an item into its own task, linked as a sub-task.",
+            "Labels: tags shared across the workspace. Type a new name to create one.",
+            "Dependencies: tasks this one is waiting on. A task can't wait on itself or create a loop.",
+            "Attachments: files up to 4 MB, stored encrypted.",
+            "Time: log time like 1h 30m or 45m against a day.",
+            "Comments and activity: discussion, plus an automatic history of every change.",
+          ],
+        },
+        {
+          title: "Mentions and watching",
+          points: [
+            "Type @ in a comment to mention someone who can see the task. They get a notification and, if they've allowed it, an email.",
+            "You automatically watch tasks you create, are assigned to, comment on or are mentioned in. Watchers hear about new comments and status changes. Use Watch to follow or unfollow.",
+          ],
+        },
+      ],
+      tips: ["Press ⌘K (Ctrl+K) to jump to any task by its ID."],
+    },
+  },
+  {
+    match: (p) => p === "/inbox",
+    page: {
+      title: "Inbox",
+      summary: "Everything that needs your attention: mentions, assignments, and updates on tasks you watch.",
+      topics: [
+        {
+          title: "What you're notified about",
+          points: [
+            "Someone mentions you in a comment, or assigns a task to you.",
+            "New comments and status changes on tasks you watch.",
+            "Project owners: tasks stuck as blocked or overdue for 2+ days, and the weekly report.",
+            "You're never notified about your own actions.",
+          ],
+        },
+        {
+          title: "Using the inbox",
+          points: [
+            "Click an item to open the task. It's marked as read.",
+            "Mark all read clears everything at once.",
+            "The bell in the top bar shows your unread count and the latest items.",
+          ],
+        },
+        {
+          title: "Emails",
+          body: [
+            "Mentions and assignments are also emailed straight away, and a daily digest summarises anything unread. Turn either off in Settings → Notifications.",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    match: (p) => p === "/standup",
+    page: {
+      title: "Stand-up",
+      summary: "Your team's stand-up, written automatically from what everyone actually did. No meeting needed.",
+      topics: [
+        {
+          title: "How it's written",
+          points: [
+            "Yesterday: tasks completed or moved, comments, routines checked off and time logged on the previous working day. On Mondays it covers Friday to Sunday.",
+            "Today: tasks in progress, tasks due today, and daily routines not yet done.",
+            "Blocked: tasks marked Blocked, or waiting on another task that isn't done.",
+            "It only includes tasks you're allowed to see, and comment text is never shown, only that someone commented.",
+          ],
+        },
+        {
+          title: "Blocker radar",
+          body: [
+            "The strip at the top lists tasks that have been blocked, or overdue, for 2 days or more. Project owners are also notified about them each morning.",
+          ],
+        },
+        {
+          title: "Sharing it",
+          body: [
+            "Use the copy buttons to paste one person's update, or everyone's, into Slack, Teams or email. Pick a different date to see an earlier stand-up, or filter by project.",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    match: (p) => p === "/reports",
+    page: {
+      title: "Reports",
+      summary: "A weekly report for each project, ready to send to your manager or client.",
+      topics: [
+        {
+          title: "What's in a report",
+          points: [
+            "Tasks completed, in progress, blocked, overdue and newly created that week (Monday to Sunday).",
+            "Hours logged, per person.",
+            "Progress of the active cycle (in points) and of the project's goals.",
+          ],
+        },
+        {
+          title: "Sharing it",
+          points: [
+            "Download PDF for a file to attach, Print for paper or Save as PDF, or copy the summary as text.",
+            "Every Friday, project owners get an email with the week's summary and a link to the full report.",
+          ],
+        },
+      ],
+      tips: ["Hours only appear if your team logs time on tasks (the Time section in the task panel)."],
     },
   },
   {
@@ -237,6 +387,12 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           title: "Appearance",
           body: [
             "Choose light, dark or your system's setting, and an accent colour. These are saved on this device only, so set them again on other devices.",
+          ],
+        },
+        {
+          title: "Notifications",
+          body: [
+            "Choose whether to get an email straight away when you're mentioned or assigned a task, and whether to get a daily digest of anything unread.",
           ],
         },
         {
@@ -306,6 +462,45 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           ],
         },
       ],
+    },
+  },
+  {
+    match: (p) => p === "/admin/integrations",
+    page: {
+      title: "Integrations",
+      summary: "Keep your data in your own PostgreSQL database and send email through your own service. Only admins see this page.",
+      topics: [
+        {
+          title: "Using your own database",
+          points: [
+            "Step 1, Connect: paste your PostgreSQL connection URL. Encrypted connections (TLS) are required unless you explicitly allow otherwise for a private network.",
+            "Step 2, Test: checks the server is reachable, is PostgreSQL 13 or newer, and that the account can create tables.",
+            "Step 3, Prepare: creates all of Team Tracker's tables in your database.",
+            "Step 4, Copy: copies all existing data across and checks every table's row count matches.",
+            "Step 5, Switch: from now on the app reads and writes your database. You can switch back at any time.",
+            "Every step asks for your password and is recorded in the audit log.",
+          ],
+        },
+        {
+          title: "Before you start",
+          points: [
+            "PostgreSQL only. Your database must accept connections from the app's servers: allow them in your firewall, or use a self-hosted install of Team Tracker inside your network.",
+            "Switch during a quiet time: for up to 30 seconds after switching, some requests may still use the old database.",
+            "Very large databases may take too long to copy in one go. Contact your developer if the copy times out.",
+            "Data stays encrypted in your database with the same key as before.",
+          ],
+        },
+        {
+          title: "Using your own email",
+          points: [
+            "Microsoft 365 / Outlook (recommended for Microsoft 365): register an app in Microsoft Entra, give it the Mail.Send application permission with admin consent, then enter the tenant ID, client ID, client secret and the mailbox to send from.",
+            "SMTP: for in-house Exchange, Gmail, Zoho and others. Enter the host, port, security, username, password and from address.",
+            "Use Send test email to check it works. It goes to your own address and shows the exact error if something's wrong.",
+            "Microsoft has been retiring basic SMTP sign-in for Microsoft 365, so prefer the Microsoft 365 option there.",
+          ],
+        },
+      ],
+      tips: ["Saved passwords and secrets are encrypted and never shown again. Leave a secret field blank to keep the saved one."],
     },
   },
   {

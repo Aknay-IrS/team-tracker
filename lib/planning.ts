@@ -1,0 +1,501 @@
+import "server-only";
+import { and, asc, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { db, schema } from "./db";
+import { decrypt, decryptOpt } from "./crypto";
+import type { CurrentUser } from "./auth";
+import type { CycleStatus, GoalStatus, Priority, TaskSize, TaskStatus } from "./db/schema";
+import { listTasks, type TaskView } from "./data";
+import { decodeActivityData, recordActivity } from "./activity";
+import { addDays, currentPeriods, dayKey, parseDay } from "./periods";
+
+/* ─── Encryption contexts ─────────────────────────────────────────────────── */
+
+export const planCtx = {
+  cycleName: (id: string) => `cycle:${id}:name`,
+  goalName: (id: string) => `goal:${id}:name`,
+  goalDesc: (id: string) => `goal:${id}:description`,
+};
+
+/* ─── Points ──────────────────────────────────────────────────────────────── */
+
+export const SIZE_POINTS: Record<TaskSize, number> = { s: 1, m: 2, l: 3 };
+/** S=1, M=2, L=3; unsized tasks count 0. */
+export const pointsOf = (size: TaskSize | null | undefined) => (size ? SIZE_POINTS[size] : 0);
+
+/* ─── Types handed to the UI ──────────────────────────────────────────────── */
+
+export type PlanTask = {
+  id: string;
+  key: string;
+  title: string;
+  size: TaskSize | null;
+  status: TaskStatus;
+  priority: Priority;
+  assigneeName: string | null;
+  cycleId: string | null;
+  goalId: string | null;
+  cadence: TaskView["cadence"];
+};
+
+export type CycleStats = {
+  taskCount: number;
+  doneCount: number;
+  points: number;
+  donePoints: number;
+  /** Tasks without a size (they count 0 points). */
+  unsized: number;
+};
+
+export type CycleView = {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  status: CycleStatus;
+  completedAt: Date | null;
+  /** 1 or 2 (derived from the dates; other lengths round to the nearest). */
+  weeks: 1 | 2;
+  tasks: PlanTask[];
+  stats: CycleStats;
+};
+
+export type BurndownPoint = { day: string; remaining: number };
+export type Burndown = {
+  cycleId: string;
+  startDate: string;
+  endDate: string;
+  today: string;
+  /** Committed scope now (done + remaining points): the ideal line starts here. */
+  scope: number;
+  /** Remaining points at the end of each day, start → today (today = right now). */
+  actual: BurndownPoint[];
+};
+
+export type BacklogData = {
+  today: string;
+  active: CycleView | null;
+  planned: CycleView[];
+  completed: CycleView[];
+  backlog: PlanTask[];
+  backlogStats: CycleStats;
+  burndown: Burndown | null;
+  /** Suggested start for a new cycle (next Monday, after any existing cycle). */
+  defaultStart: string;
+  nextName: string;
+  /** Date ranges already taken, for the client-side overlap hint. */
+  taken: { id: string; name: string; startDate: string; endDate: string }[];
+};
+
+export type GoalView = {
+  id: string;
+  name: string;
+  description: string | null;
+  color: string;
+  targetDate: string | null;
+  status: GoalStatus;
+  tasks: PlanTask[];
+  doneCount: number;
+  points: number;
+  donePoints: number;
+};
+
+export type GoalsData = {
+  today: string;
+  goals: GoalView[];
+  /** Project tasks that can be linked (one-off). */
+  candidates: PlanTask[];
+};
+
+/* ─── Pure helpers ────────────────────────────────────────────────────────── */
+
+export function cycleStats(tasks: Pick<PlanTask, "size" | "status">[]): CycleStats {
+  let points = 0,
+    donePoints = 0,
+    doneCount = 0,
+    unsized = 0;
+  for (const t of tasks) {
+    const p = pointsOf(t.size);
+    points += p;
+    if (!t.size) unsized++;
+    if (t.status === "done") {
+      doneCount++;
+      donePoints += p;
+    }
+  }
+  return { taskCount: tasks.length, doneCount, points, donePoints, unsized };
+}
+
+export const cycleEnd = (start: string, weeks: 1 | 2) => addDays(start, weeks * 7 - 1);
+export const daysBetween = (a: string, b: string) => Math.round((parseDay(b).getTime() - parseDay(a).getTime()) / 86_400_000);
+
+/** The Monday after `today` (a week ahead if today is Monday). */
+export function nextMonday(today: string) {
+  const dow = parseDay(today).getUTCDay(); // Sun=0
+  return addDays(today, ((8 - dow) % 7) || 7);
+}
+
+/** Last day a cycle occupies: a cycle completed early frees the days after its completion. */
+export function occupiedEnd(c: { endDate: string; status: CycleStatus; completedAt: Date | null }, tz: string) {
+  if (c.status !== "completed" || !c.completedAt) return c.endDate;
+  const done = dayKey(c.completedAt, tz);
+  return done < c.endDate ? done : c.endDate;
+}
+
+export const overlaps = (aStart: string, aEnd: string, bStart: string, bEnd: string) => aStart <= bEnd && bStart <= aEnd;
+
+function toPlanTask(t: TaskView): PlanTask {
+  return {
+    id: t.id,
+    key: t.key,
+    title: t.title,
+    size: t.size,
+    status: t.status,
+    priority: t.priority,
+    assigneeName: t.assigneeName,
+    cycleId: t.cycleId,
+    goalId: t.goalId,
+    cadence: t.cadence,
+  };
+}
+
+const STATUS_ORDER: Record<TaskStatus, number> = { in_progress: 0, blocked: 1, todo: 2, done: 3 };
+const byStatusThenNumber = (a: PlanTask & { number?: number }, b: PlanTask & { number?: number }) =>
+  STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.key.localeCompare(b.key, undefined, { numeric: true });
+
+/* ─── Time zones (date-only cycles, per-user "today") ─────────────────────── */
+
+function tzOffsetMs(t: number, tz: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(new Date(t));
+  const g = (k: string) => Number(parts.find((p) => p.type === k)?.value ?? 0);
+  return Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - Math.floor(t / 1000) * 1000;
+}
+
+/** The instant a calendar day starts in `tz`. */
+export function zonedDayStart(day: string, tz: string) {
+  const utc = parseDay(day).getTime();
+  const off = tzOffsetMs(utc, tz);
+  const guess = utc - off;
+  const off2 = tzOffsetMs(guess, tz);
+  return off2 === off ? guess : utc - off2;
+}
+
+/* ─── Burndown ────────────────────────────────────────────────────────────── */
+
+type BurnTask = {
+  id: string;
+  size: TaskSize | null;
+  status: TaskStatus;
+  cycleId: string | null;
+  completedAt: Date | null;
+  createdAt: Date;
+};
+type BurnEvent = { taskId: string; kind: "cycle" | "status"; at: number; from: unknown; to: unknown };
+
+/**
+ * Remaining points per day, reconstructed from `cycle` and `status` activity:
+ * for each moment we replay each task's membership in the cycle and its done-ness.
+ * Before a task's first recorded change we use that change's `from`; tasks without
+ * history use their current state (and `completed_at` for when they were finished).
+ * Sizes are taken as they are now.
+ */
+export function burndownSeries(input: {
+  cycle: { id: string; startDate: string; endDate: string };
+  tasks: BurnTask[];
+  events: BurnEvent[];
+  today: string;
+  now: Date;
+  tz: string;
+}): Burndown {
+  const { cycle, tasks, today, now, tz } = input;
+  const byTask = new Map<string, { cycle: BurnEvent[]; status: BurnEvent[] }>();
+  for (const e of [...input.events].sort((a, b) => a.at - b.at)) {
+    const slot = byTask.get(e.taskId) ?? { cycle: [], status: [] };
+    slot[e.kind].push(e);
+    byTask.set(e.taskId, slot);
+  }
+
+  const inCycleAt = (t: BurnTask, at: number) => {
+    if (t.createdAt.getTime() > at) return false;
+    const evs = byTask.get(t.id)?.cycle ?? [];
+    const last = evs.filter((e) => e.at <= at).at(-1);
+    if (last) return last.to === cycle.id;
+    if (evs.length) return evs[0].from === cycle.id;
+    return t.cycleId === cycle.id;
+  };
+  const doneAt = (t: BurnTask, at: number) => {
+    const evs = byTask.get(t.id)?.status ?? [];
+    const last = evs.filter((e) => e.at <= at).at(-1);
+    if (last) return last.to === "done";
+    if (evs.length) return evs[0].from === "done";
+    if (t.status !== "done") return false;
+    return t.completedAt ? t.completedAt.getTime() <= at : true;
+  };
+
+  const actual: BurndownPoint[] = [];
+  const last = today < cycle.endDate ? today : cycle.endDate;
+  for (let d = cycle.startDate; d <= last; d = addDays(d, 1)) {
+    const at = d === today ? now.getTime() : zonedDayStart(addDays(d, 1), tz) - 1;
+    let remaining = 0;
+    for (const t of tasks) if (inCycleAt(t, at) && !doneAt(t, at)) remaining += pointsOf(t.size);
+    actual.push({ day: d, remaining });
+  }
+  const scope = tasks.filter((t) => t.cycleId === cycle.id).reduce((s, t) => s + pointsOf(t.size), 0);
+  return { cycleId: cycle.id, startDate: cycle.startDate, endDate: cycle.endDate, today, scope, actual };
+}
+
+async function loadBurndown(
+  cycle: { id: string; startDate: string; endDate: string },
+  projectTasks: TaskView[],
+  user: CurrentUser,
+  today: string,
+): Promise<Burndown> {
+  const now = new Date();
+  const ids = projectTasks.map((t) => t.id);
+  const startAt = new Date(zonedDayStart(cycle.startDate, user.timezone));
+  const rows = ids.length
+    ? await db
+        .select()
+        .from(schema.taskActivity)
+        .where(
+          and(
+            inArray(schema.taskActivity.taskId, ids),
+            inArray(schema.taskActivity.kind, ["cycle", "status"]),
+            gte(schema.taskActivity.createdAt, startAt),
+          ),
+        )
+        .orderBy(asc(schema.taskActivity.createdAt))
+    : [];
+  const events: BurnEvent[] = rows.map((r) => {
+    const data = decodeActivityData(r.id, r.data);
+    return { taskId: r.taskId, kind: r.kind as "cycle" | "status", at: r.createdAt.getTime(), from: data.from, to: data.to };
+  });
+  const touched = new Set(events.filter((e) => e.kind === "cycle" && (e.from === cycle.id || e.to === cycle.id)).map((e) => e.taskId));
+  const tasks = projectTasks
+    .filter((t) => t.cycleId === cycle.id || touched.has(t.id))
+    .map((t) => ({ id: t.id, size: t.size, status: t.status, cycleId: t.cycleId, completedAt: t.completedAt, createdAt: t.createdAt }));
+  return burndownSeries({ cycle, tasks, events, today, now, tz: user.timezone });
+}
+
+/* ─── Loaders (the caller has already checked project access) ─────────────── */
+
+async function cycleRows(projectId: string) {
+  const rows = await db
+    .select()
+    .from(schema.cycles)
+    .where(eq(schema.cycles.projectId, projectId))
+    .orderBy(asc(schema.cycles.startDate));
+  return rows.map((c) => ({ ...c, name: safeDecrypt(c.name, planCtx.cycleName(c.id)) }));
+}
+
+function safeDecrypt(v: string, context: string) {
+  try {
+    return decrypt(v, context);
+  } catch {
+    return "(unreadable)";
+  }
+}
+
+export async function loadBacklog(user: CurrentUser, projectId: string): Promise<BacklogData> {
+  const { today } = currentPeriods(user.timezone);
+  const [cycles, allTasks] = await Promise.all([
+    cycleRows(projectId),
+    listTasks(user, { projectIds: [projectId], includePaused: true }),
+  ]);
+  const oneOff = allTasks.filter((t) => t.cadence === "once");
+  const status = new Map(cycles.map((c) => [c.id, c.status]));
+
+  const view = (c: (typeof cycles)[number]): CycleView => {
+    const tasks = oneOff
+      .filter((t) => t.cycleId === c.id)
+      .map(toPlanTask)
+      .sort(byStatusThenNumber);
+    const len = daysBetween(c.startDate, c.endDate) + 1;
+    return {
+      id: c.id,
+      name: c.name,
+      startDate: c.startDate,
+      endDate: c.endDate,
+      status: c.status,
+      completedAt: c.completedAt,
+      weeks: len > 10 ? 2 : 1,
+      tasks,
+      stats: cycleStats(tasks),
+    };
+  };
+
+  const activeRow = cycles.find((c) => c.status === "active") ?? null;
+  const active = activeRow ? view(activeRow) : null;
+  const planned = cycles.filter((c) => c.status === "planned").map(view);
+  const completed = cycles
+    .filter((c) => c.status === "completed")
+    .map(view)
+    .reverse();
+  // Not done, and not in a live cycle (a task left in a completed cycle falls back here).
+  const backlog = oneOff
+    .filter((t) => t.status !== "done" && (!t.cycleId || status.get(t.cycleId) === "completed" || !status.has(t.cycleId)))
+    .map(toPlanTask)
+    .sort(byStatusThenNumber);
+
+  const taken = cycles.map((c) => ({
+    id: c.id,
+    name: c.name,
+    startDate: c.startDate,
+    endDate: occupiedEnd(c, user.timezone),
+  }));
+  let defaultStart = nextMonday(today);
+  const latestEnd = taken.reduce((m, c) => (c.endDate > m ? c.endDate : m), "");
+  if (latestEnd >= defaultStart) defaultStart = nextMonday(latestEnd);
+
+  return {
+    today,
+    active,
+    planned,
+    completed,
+    backlog,
+    backlogStats: cycleStats(backlog),
+    burndown: activeRow ? await loadBurndown(activeRow, oneOff, user, today) : null,
+    defaultStart,
+    nextName: `Cycle ${cycles.length + 1}`,
+    taken,
+  };
+}
+
+export async function loadGoals(user: CurrentUser, projectId: string): Promise<GoalsData> {
+  const { today } = currentPeriods(user.timezone);
+  const [rows, allTasks] = await Promise.all([
+    db.select().from(schema.goals).where(eq(schema.goals.projectId, projectId)).orderBy(asc(schema.goals.createdAt)),
+    listTasks(user, { projectIds: [projectId], includePaused: true }),
+  ]);
+  const goals = rows.map((g): GoalView => {
+    const tasks = allTasks
+      .filter((t) => t.goalId === g.id)
+      .map(toPlanTask)
+      .sort(byStatusThenNumber);
+    const s = cycleStats(tasks);
+    return {
+      id: g.id,
+      name: safeDecrypt(g.name, planCtx.goalName(g.id)),
+      description: g.description ? decryptOpt(g.description, planCtx.goalDesc(g.id)) : null,
+      color: g.color,
+      targetDate: g.targetDate,
+      status: g.status,
+      tasks,
+      doneCount: s.doneCount,
+      points: s.points,
+      donePoints: s.donePoints,
+    };
+  });
+  const candidates = allTasks
+    .filter((t) => t.cadence === "once")
+    .map(toPlanTask)
+    .sort(byStatusThenNumber);
+  return { today, goals, candidates };
+}
+
+/* ─── Cycle transitions (shared by actions and the daily job) ─────────────── */
+
+export async function cycleName(id: string) {
+  const [c] = await db.select({ name: schema.cycles.name }).from(schema.cycles).where(eq(schema.cycles.id, id));
+  return c ? safeDecrypt(c.name, planCtx.cycleName(id)) : null;
+}
+
+/** Earliest planned cycle of the project (by start date), excluding `exceptId`. */
+async function nextPlanned(projectId: string, exceptId?: string) {
+  const [c] = await db
+    .select({ id: schema.cycles.id, name: schema.cycles.name })
+    .from(schema.cycles)
+    .where(
+      and(
+        eq(schema.cycles.projectId, projectId),
+        eq(schema.cycles.status, "planned"),
+        exceptId ? ne(schema.cycles.id, exceptId) : undefined,
+      ),
+    )
+    .orderBy(asc(schema.cycles.startDate))
+    .limit(1);
+  return c ? { id: c.id, name: safeDecrypt(c.name, planCtx.cycleName(c.id)) } : null;
+}
+
+/**
+ * Starts a planned cycle if no other cycle in the project is active (one atomic
+ * UPDATE, so two clicks or a click racing the cron can't make two active cycles).
+ * Starting early moves the start date to `today`.
+ */
+export async function startCycleCore(cycleId: string, today: string): Promise<boolean> {
+  const rows = await db
+    .update(schema.cycles)
+    .set({ status: "active", startDate: sql`least(${schema.cycles.startDate}, ${today}::date)` })
+    .where(
+      and(
+        eq(schema.cycles.id, cycleId),
+        eq(schema.cycles.status, "planned"),
+        sql`not exists (select 1 from ${schema.cycles} c2 where c2.project_id = ${schema.cycles.projectId} and c2.status = 'active')`,
+      ),
+    )
+    .returning({ id: schema.cycles.id });
+  return rows.length > 0;
+}
+
+export type CompleteSummary = { done: number; moved: number; toCycleId: string | null; toName: string | null };
+
+/**
+ * Completes an active cycle. Its unfinished one-off tasks roll to the next planned
+ * cycle (or the backlog if there is none); each move is recorded as `cycle` activity.
+ * Returns null if the cycle wasn't active (already completed by someone else).
+ */
+export async function completeCycleCore(cycleId: string, actorId: string | null, now = new Date()): Promise<CompleteSummary | null> {
+  const [done] = await db
+    .update(schema.cycles)
+    .set({ status: "completed", completedAt: now })
+    .where(and(eq(schema.cycles.id, cycleId), eq(schema.cycles.status, "active")))
+    .returning({ projectId: schema.cycles.projectId, name: schema.cycles.name });
+  if (!done) return null;
+  const fromName = safeDecrypt(done.name, planCtx.cycleName(cycleId));
+  const target = await nextPlanned(done.projectId, cycleId);
+
+  const unfinished = await db
+    .select({ id: schema.tasks.id })
+    .from(schema.tasks)
+    .where(and(eq(schema.tasks.cycleId, cycleId), eq(schema.tasks.cadence, "once"), ne(schema.tasks.status, "done")));
+  const [{ n: doneCount }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(schema.tasks)
+    .where(and(eq(schema.tasks.cycleId, cycleId), eq(schema.tasks.status, "done")));
+
+  if (unfinished.length) {
+    await db
+      .update(schema.tasks)
+      .set({ cycleId: target?.id ?? null, updatedAt: now })
+      .where(inArray(schema.tasks.id, unfinished.map((t) => t.id)));
+    for (const t of unfinished) {
+      await recordActivity({
+        taskId: t.id,
+        actorId,
+        kind: "cycle",
+        data: { from: cycleId, to: target?.id ?? null, fromName, toName: target?.name ?? null, rollover: true },
+      });
+    }
+  }
+  return { done: doneCount, moved: unfinished.length, toCycleId: target?.id ?? null, toName: target?.name ?? null };
+}
+
+/** Projects with their owner's time zone (cycle dates are read in it). */
+export async function projectsWithCycles(statuses: CycleStatus[]) {
+  return db
+    .selectDistinct({ projectId: schema.cycles.projectId, timezone: schema.users.timezone })
+    .from(schema.cycles)
+    .innerJoin(schema.projects, eq(schema.cycles.projectId, schema.projects.id))
+    .leftJoin(schema.users, eq(schema.projects.ownerId, schema.users.id))
+    .where(
+and(inArray(schema.cycles.status, statuses), ne(schema.projects.status, "archived")),
+    );
+}
