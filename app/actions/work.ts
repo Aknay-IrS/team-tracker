@@ -2,20 +2,41 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { requireUser, type CurrentUser } from "@/lib/auth";
-import { encrypt, encryptOpt } from "@/lib/crypto";
+import { decrypt, encrypt, encryptOpt } from "@/lib/crypto";
 import { canAccessProject, canAccessTask, canManageProject, ctx } from "@/lib/data";
 import { periodKeyFor } from "@/lib/periods";
 import { audit } from "@/lib/audit";
 import { PROJECT_COLORS } from "@/lib/constants";
+import { allocateTaskNumber, PROJECT_KEY_RE, suggestProjectKey } from "@/lib/keys";
+import { recordActivity, type ActivityData, type ActivityKind } from "@/lib/activity";
+import { watch } from "@/lib/notify";
 
 export type ActionResult = { ok: true; id?: string } | { ok: false; error: string };
 
 const changed = () => revalidatePath("/", "layout");
 const fail = (error: string): ActionResult => ({ ok: false, error });
+
+/** Auto-watch never blocks the action that triggered it. */
+async function safeWatch(taskId: string, userId: string | null | undefined) {
+  if (!userId) return;
+  try {
+    await watch(taskId, userId);
+  } catch (err) {
+    console.error("[watch] failed", err);
+  }
+}
+
+/** Postgres unique_violation (23505), possibly wrapped by the driver. */
+function isUniqueViolation(err: unknown): boolean {
+  for (let e = err as { code?: string; cause?: unknown } | undefined, i = 0; e && i < 5; e = e.cause as typeof e, i++) {
+    if (e.code === "23505") return true;
+  }
+  return false;
+}
 
 const optDate = z
   .string()
@@ -83,41 +104,79 @@ export async function saveTask(input: TaskInput): Promise<ActionResult> {
   if (t.id) {
     if (!(await canAccessTask(user, t.id))) return fail("Task not found.");
     const [prev] = await db.select().from(schema.tasks).where(eq(schema.tasks.id, t.id));
+    if (!prev) return fail("Task not found.");
+    // Moving to another project (or to/from personal) takes a number in the new sequence.
+    const moved = prev.projectId !== values.projectId;
+    const number = moved ? await allocateTaskNumber(values.projectId) : prev.number;
     await db
       .update(schema.tasks)
       .set({
         ...values,
+        number,
+        // Board placement belongs to the old project.
+        ...(moved ? { customStatusId: null, goalId: null, cycleId: null } : {}),
         title: encrypt(t.title, ctx.taskTitle(t.id)),
         notes: encryptOpt(t.notes, ctx.taskNotes(t.id)),
         completedAt: status === "done" ? (prev.completedAt ?? new Date()) : null,
       })
       .where(eq(schema.tasks.id, t.id));
+
+    const prevTitle = safeDecrypt(prev.title, ctx.taskTitle(t.id));
+    const prevNotes = prev.notes ? safeDecrypt(prev.notes, ctx.taskNotes(t.id)) : "";
+    const diffs: [ActivityKind, ActivityData][] = [];
+    if (prev.status !== status) diffs.push(["status", { from: prev.status, to: status }]);
+    if (prev.assigneeId !== values.assigneeId) diffs.push(["assignee", { from: prev.assigneeId, to: values.assigneeId }]);
+    if (prev.priority !== values.priority) diffs.push(["priority", { from: prev.priority, to: values.priority }]);
+    if (prev.dueDate !== values.dueDate) diffs.push(["due", { from: prev.dueDate, to: values.dueDate }]);
+    if (prevTitle !== t.title) diffs.push(["title", { from: prevTitle, to: t.title }]);
+    if ((prevNotes ?? "") !== (t.notes ?? "")) diffs.push(["notes", {}]);
+    for (const [kind, data] of diffs) await recordActivity({ taskId: t.id, actorId: user.id, kind, data });
+    if (values.assigneeId && values.assigneeId !== prev.assigneeId) await safeWatch(t.id, values.assigneeId);
+
     changed();
     return { ok: true, id: t.id };
   }
 
   const id = randomUUID();
+  const assigneeId = t.assigneeId ?? user.id;
+  const number = await allocateTaskNumber(values.projectId);
   await db.insert(schema.tasks).values({
     id,
     ...values,
+    number,
     title: encrypt(t.title, ctx.taskTitle(id)),
     notes: encryptOpt(t.notes, ctx.taskNotes(id)),
-    assigneeId: t.assigneeId ?? user.id,
+    assigneeId,
     createdById: user.id,
     completedAt: status === "done" ? new Date() : null,
   });
+  await recordActivity({ taskId: id, actorId: user.id, kind: "created", data: {} });
+  await safeWatch(id, user.id);
+  if (assigneeId !== user.id) await safeWatch(id, assigneeId);
   changed();
   return { ok: true, id };
+}
+
+function safeDecrypt(value: string, context: string) {
+  try {
+    return decrypt(value, context);
+  } catch {
+    return "";
+  }
 }
 
 export async function setTaskStatus(id: string, status: "todo" | "in_progress" | "blocked" | "done"): Promise<ActionResult> {
   const user = await requireUser();
   if (!z.enum(["todo", "in_progress", "blocked", "done"]).safeParse(status).success) return fail("Invalid status.");
   if (!(await canAccessTask(user, id))) return fail("Task not found.");
+  const [prev] = await db.select({ status: schema.tasks.status }).from(schema.tasks).where(eq(schema.tasks.id, id));
   await db
     .update(schema.tasks)
     .set({ status, completedAt: status === "done" ? new Date() : null, updatedAt: new Date() })
     .where(eq(schema.tasks.id, id));
+  if (prev && prev.status !== status) {
+    await recordActivity({ taskId: id, actorId: user.id, kind: "status", data: { from: prev.status, to: status } });
+  }
   changed();
   return { ok: true };
 }
@@ -139,6 +198,7 @@ export async function toggleCheckin(id: string, done: boolean): Promise<ActionRe
       .delete(schema.taskCheckins)
       .where(and(eq(schema.taskCheckins.taskId, id), eq(schema.taskCheckins.periodKey, periodKey)));
   }
+  await recordActivity({ taskId: id, actorId: user.id, kind: "checkin", data: { period: periodKey, done } });
   changed();
   return { ok: true };
 }
@@ -182,12 +242,21 @@ export async function bulkSetStatus(ids: string[], status: "todo" | "in_progress
   const user = await requireUser();
   const list = z.array(z.string().uuid()).max(500).safeParse(ids);
   if (!list.success) return fail("Invalid selection.");
+  if (!z.enum(["todo", "in_progress", "blocked", "done"]).safeParse(status).success) return fail("Invalid status.");
   for (const id of list.data) {
     if (await canAccessTask(user, id)) {
+      const [prev] = await db
+        .select({ status: schema.tasks.status, cadence: schema.tasks.cadence })
+        .from(schema.tasks)
+        .where(eq(schema.tasks.id, id));
+      if (!prev || prev.cadence !== "once") continue;
       await db
         .update(schema.tasks)
         .set({ status, completedAt: status === "done" ? new Date() : null, updatedAt: new Date() })
         .where(and(eq(schema.tasks.id, id), eq(schema.tasks.cadence, "once")));
+      if (prev.status !== status) {
+        await recordActivity({ taskId: id, actorId: user.id, kind: "status", data: { from: prev.status, to: status } });
+      }
     }
   }
   changed();
@@ -199,6 +268,13 @@ export async function bulkSetStatus(ids: string[], status: "todo" | "in_progress
 const ProjectInput = z.object({
   id: optId,
   name: z.string().trim().min(1, "Give the project a name.").max(120),
+  /** Task key prefix. Omitted: suggested from the name (create) or unchanged (edit). */
+  key: z
+    .string()
+    .trim()
+    .max(10)
+    .transform((v) => v.toUpperCase())
+    .optional(),
   description: z.string().max(5_000).optional(),
   color: z.enum(PROJECT_COLORS),
   status: z.enum(["active", "on_hold", "completed", "archived"]).default("active"),
@@ -224,25 +300,59 @@ export async function saveProject(input: ProjectInput): Promise<ActionResult> {
   };
 
   let id = p.id;
+  const keyTaken = (key: string) => `The key ${key} is already used by another project. Pick a different one.`;
   if (id) {
     if (!(await canManageProject(user, id))) return fail("Only the project owner or an admin can edit it.");
-    await db
-      .update(schema.projects)
-      .set({
+    const [current] = await db.select({ key: schema.projects.key }).from(schema.projects).where(eq(schema.projects.id, id));
+    if (!current) return fail("Project not found.");
+    const key = p.key || current.key;
+    if (key !== current.key) {
+      if (!PROJECT_KEY_RE.test(key)) return fail("The project key must be 2–6 letters (A–Z).");
+      const [clash] = await db
+        .select({ id: schema.projects.id })
+        .from(schema.projects)
+        .where(and(eq(schema.projects.key, key), ne(schema.projects.id, id)));
+      if (clash) return fail(keyTaken(key));
+    }
+    try {
+      await db
+        .update(schema.projects)
+        .set({
+          ...values,
+          key,
+          name: encrypt(p.name, ctx.projectName(id)),
+          description: encryptOpt(p.description, ctx.projectDesc(id)),
+        })
+        .where(eq(schema.projects.id, id));
+    } catch (err) {
+      if (isUniqueViolation(err)) return fail(keyTaken(key));
+      throw err;
+    }
+    if (key !== current.key) await audit(user.id, "project.key", { type: "project", id }, `${current.key} → ${key}`);
+  } else {
+    let key = p.key;
+    if (key) {
+      if (!PROJECT_KEY_RE.test(key)) return fail("The project key must be 2–6 letters (A–Z).");
+      const [clash] = await db.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.key, key));
+      if (clash) return fail(keyTaken(key));
+    } else {
+      const taken = await db.select({ key: schema.projects.key }).from(schema.projects);
+      key = suggestProjectKey(p.name, taken.map((r) => r.key));
+    }
+    id = randomUUID();
+    try {
+      await db.insert(schema.projects).values({
+        id,
+        key,
         ...values,
         name: encrypt(p.name, ctx.projectName(id)),
         description: encryptOpt(p.description, ctx.projectDesc(id)),
-      })
-      .where(eq(schema.projects.id, id));
-  } else {
-    id = randomUUID();
-    await db.insert(schema.projects).values({
-      id,
-      ...values,
-      name: encrypt(p.name, ctx.projectName(id)),
-      description: encryptOpt(p.description, ctx.projectDesc(id)),
-      ownerId: user.id,
-    });
+        ownerId: user.id,
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) return fail(keyTaken(key));
+      throw err;
+    }
     await audit(user.id, "project.create", { type: "project", id });
   }
 

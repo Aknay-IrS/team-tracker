@@ -284,6 +284,7 @@ function toJson(r: Report): string {
       })),
       tasks: r.tasks.map((t) => ({
         id: t.id,
+        key: t.key,
         project: t.projectName,
         projectId: t.projectId,
         title: t.title,

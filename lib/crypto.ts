@@ -40,6 +40,24 @@ export function decrypt(value: string, context: string): string {
   return Buffer.concat([decipher.update(ct), decipher.final()]).toString("utf8");
 }
 
+/** Encrypts binary data (AES-256-GCM, context as AAD). Layout: iv(12) | ciphertext | tag(16). */
+export function encryptBytes(data: Buffer | Uint8Array, context: string): Buffer {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", secrets().dataKey, iv);
+  cipher.setAAD(Buffer.from(context));
+  const ct = Buffer.concat([cipher.update(data), cipher.final()]);
+  return Buffer.concat([iv, ct, cipher.getAuthTag()]);
+}
+
+export function decryptBytes(data: Buffer | Uint8Array, context: string): Buffer {
+  const raw = Buffer.from(data);
+  if (raw.length < 28) throw new Error("Encrypted payload is too short.");
+  const decipher = createDecipheriv("aes-256-gcm", secrets().dataKey, raw.subarray(0, 12));
+  decipher.setAAD(Buffer.from(context));
+  decipher.setAuthTag(raw.subarray(raw.length - 16));
+  return Buffer.concat([decipher.update(raw.subarray(12, raw.length - 16)), decipher.final()]);
+}
+
 export const encryptOpt = (v: string | null | undefined, ctx: string) => (v ? encrypt(v, ctx) : null);
 export const decryptOpt = (v: string | null | undefined, ctx: string) => (v ? decrypt(v, ctx) : null);
 

@@ -5,6 +5,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AppSidebar, NavGroup } from "@/components/app/app-sidebar";
 import { UserMenu } from "@/components/app/user-menu";
 import { HelpPanel } from "@/components/help/help-panel";
+import { NotificationBell } from "@/components/notifications/notification-bell";
+import { TaskPanelHost } from "@/components/task-panel/task-panel-host";
 import { getCurrentUser } from "@/lib/auth";
 
 /**
@@ -32,9 +34,13 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
           <SidebarTrigger className="-ml-1 text-muted-foreground" />
           <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
           <span className="text-sm text-muted-foreground">Team Tracker</span>
-          <HelpPanel className="ml-auto" />
+          <div className="ml-auto flex items-center gap-1">
+            <NotificationBell />
+            <HelpPanel />
+          </div>
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 lg:px-8">{children}</main>
+        <TaskPanelHost />
       </SidebarInset>
     </SidebarProvider>
   );

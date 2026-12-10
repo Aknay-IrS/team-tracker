@@ -33,7 +33,8 @@ import { bulkSetStatus, deleteTasks, setTaskStatus, toggleCheckin } from "@/app/
 import type { Member, TaskView } from "@/lib/data";
 import type { TaskStatus } from "@/lib/db/schema";
 import { CadenceBadge, LOZENGE, PriorityIcon, ProjectPill, STATUS_STYLE } from "./badges";
-import { TaskDialog, type ProjectOption } from "./task-dialog";
+import type { ProjectOption } from "./task-dialog";
+import { useOpenTask } from "@/components/task-panel/use-open-task";
 
 type Optimistic =
   | { type: "checkin"; id: string; done: boolean }
@@ -111,8 +112,6 @@ function useToday(initial?: string) {
 
 export function TaskList({
   tasks,
-  projects,
-  members,
   showProject = true,
   selectable = false,
   today: todayProp,
@@ -134,6 +133,7 @@ export function TaskList({
   const [pending, startTransition] = useTransition();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const today = useToday(todayProp);
+  const { open: openTask } = useOpenTask();
 
   // Drop selections for tasks that no longer exist.
   const visibleSelected = useMemo(
@@ -256,18 +256,18 @@ export function TaskList({
                 <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
                   {/* Title + inline notes preview */}
                   <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <TaskDialog task={t} projects={projects} members={members}>
-                      <button
-                        type="button"
-                        className={cn(
-                          "max-w-full min-w-0 shrink truncate rounded-sm text-left text-sm font-medium text-foreground outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50",
-                          done && "font-normal text-muted-foreground line-through decoration-muted-foreground/50",
-                          t.paused && "text-muted-foreground",
-                        )}
-                      >
-                        {t.title}
-                      </button>
-                    </TaskDialog>
+                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{t.key}</span>
+                    <button
+                      type="button"
+                      onClick={() => openTask(t.key)}
+                      className={cn(
+                        "max-w-full min-w-0 shrink truncate rounded-sm text-left text-sm font-medium text-foreground outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50",
+                        done && "font-normal text-muted-foreground line-through decoration-muted-foreground/50",
+                        t.paused && "text-muted-foreground",
+                      )}
+                    >
+                      {t.title}
+                    </button>
                     {t.paused && (
                       <span className={cn(LOZENGE, "shrink-0 bg-muted text-muted-foreground ring-1 ring-border ring-inset")}>
                         <PauseIcon className="size-3" aria-hidden /> Paused

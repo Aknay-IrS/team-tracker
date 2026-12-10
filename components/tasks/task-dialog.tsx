@@ -99,6 +99,7 @@ export function TaskDialog({
   task,
   defaultProjectId,
   defaultCadence,
+  onDone,
   children,
 }: {
   projects: ProjectOption[];
@@ -106,6 +107,8 @@ export function TaskDialog({
   task?: TaskView;
   defaultProjectId?: string;
   defaultCadence?: Cadence;
+  /** Called after a successful save / pause toggle ("saved") or delete ("deleted"). */
+  onDone?: (result: "saved" | "deleted") => void;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -170,6 +173,7 @@ export function TaskDialog({
       if (res.ok) {
         toast.success(editing ? "Task updated" : "Task created");
         setOpen(false);
+        onDone?.("saved");
       } else {
         toast.error(res.error);
       }
@@ -183,6 +187,7 @@ export function TaskDialog({
       if (res.ok) {
         toast.success("Task deleted");
         setOpen(false);
+        onDone?.("deleted");
       } else toast.error(res.error);
     });
   }
@@ -194,6 +199,7 @@ export function TaskDialog({
       if (res.ok) {
         toast.success(task.paused ? "Task resumed" : "Task paused");
         setOpen(false);
+        onDone?.("saved");
       } else toast.error(res.error);
     });
   }

@@ -36,6 +36,7 @@ import { COLOR_CLASSES, PROJECT_COLORS, PROJECT_STATUS_LABEL, type ProjectColor 
 import type { Member, ProjectView } from "@/lib/data";
 import type { ProjectStatus } from "@/lib/db/schema";
 import { cn } from "@/lib/utils";
+import { PROJECT_KEY_RE, suggestProjectKey } from "@/lib/key-format";
 import { DatePicker } from "./date-picker";
 import { initialsOf } from "./project-bits";
 
@@ -56,6 +57,9 @@ export function ProjectDialog({ members, project, currentUserId, children }: Pro
 
   const initial = () => ({
     name: project?.name ?? "",
+    key: project?.key ?? "",
+    /** New projects: the key follows the name until the person edits it. */
+    keyTouched: Boolean(project),
     description: project?.description ?? "",
     color: (project?.color ?? "indigo") as ProjectColor,
     status: (project?.status ?? "active") as ProjectStatus,
@@ -66,6 +70,9 @@ export function ProjectDialog({ members, project, currentUserId, children }: Pro
   const [form, setForm] = useState(initial);
   const set = <K extends keyof ReturnType<typeof initial>>(k: K, v: ReturnType<typeof initial>[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
+
+  const keyValid = PROJECT_KEY_RE.test(form.key) || (editing && form.key === project?.key);
+  const keyError = form.key && !keyValid ? "Use 2–6 letters (A–Z)." : null;
 
   function toggleMember(id: string) {
     if (id === ownerId) return;
@@ -83,6 +90,7 @@ export function ProjectDialog({ members, project, currentUserId, children }: Pro
       const res = await saveProject({
         id: project?.id,
         name: form.name,
+        key: form.key || undefined,
         description: form.description || undefined,
         color: form.color,
         status: form.status,
@@ -135,17 +143,47 @@ export function ProjectDialog({ members, project, currentUserId, children }: Pro
           </DialogHeader>
 
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
-            <div className="space-y-2">
-              <Label htmlFor="p-name">Name</Label>
-              <Input
-                id="p-name"
-                value={form.name}
-                onChange={(e) => set("name", e.target.value)}
-                placeholder="Website relaunch"
-                maxLength={120}
-                required
-                autoFocus
-              />
+            <div className="grid gap-4 sm:grid-cols-[1fr_7.5rem]">
+              <div className="space-y-2">
+                <Label htmlFor="p-name">Name</Label>
+                <Input
+                  id="p-name"
+                  value={form.name}
+                  onChange={(e) => {
+                    const name = e.target.value;
+                    setForm((f) => ({ ...f, name, key: f.keyTouched ? f.key : name.trim() ? suggestProjectKey(name) : "" }));
+                  }}
+                  placeholder="Website relaunch"
+                  maxLength={120}
+                  required
+                  autoFocus
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="p-key">Key</Label>
+                <Input
+                  id="p-key"
+                  value={form.key}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, key: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6), keyTouched: true }))
+                  }
+                  placeholder="WEB"
+                  maxLength={6}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={Boolean(keyError)}
+                  aria-describedby="p-key-hint"
+                  className="font-mono uppercase"
+                />
+              </div>
+              <p id="p-key-hint" className={cn("-mt-2 text-xs sm:col-span-2", keyError ? "text-destructive" : "text-muted-foreground")}>
+                {keyError ?? (
+                  <>
+                    Prefix for task IDs, e.g. <span className="font-mono">{form.key || "WEB"}-12</span>.
+                    {editing && " Changing it keeps task numbers; old links stop working."}
+                  </>
+                )}
+              </p>
             </div>
 
             <div className="space-y-2">
@@ -289,7 +327,7 @@ export function ProjectDialog({ members, project, currentUserId, children }: Pro
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={pending || !form.name.trim()}>
+              <Button type="submit" disabled={pending || !form.name.trim() || Boolean(keyError)}>
                 {pending && <Loader2Icon className="animate-spin" />}
                 {editing ? "Save changes" : "Create project"}
               </Button>

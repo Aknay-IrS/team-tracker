@@ -3,7 +3,8 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from
 import { db, schema } from "./db";
 import { decrypt, decryptOpt } from "./crypto";
 import type { CurrentUser } from "./auth";
-import type { Cadence, Priority, ProjectStatus, TaskStatus } from "./db/schema";
+import type { Cadence, Priority, ProjectStatus, TaskSize, TaskStatus } from "./db/schema";
+import { formatTaskKey, parseTaskKey } from "./key-format";
 import { currentPeriods, recentPeriods } from "./periods";
 
 /* ─── Encryption contexts (AAD) ─── each value is bound to its row + column. */
@@ -19,6 +20,8 @@ export const ctx = {
 
 export type ProjectView = {
   id: string;
+  /** Task key prefix, e.g. "WEB". */
+  key: string;
   name: string;
   description: string | null;
   color: string;
@@ -35,6 +38,9 @@ export type ProjectView = {
 
 export type TaskView = {
   id: string;
+  /** Human key: `WEB-12`, or `T-7` for personal tasks. */
+  key: string;
+  number: number;
   title: string;
   notes: string | null;
   cadence: Cadence;
@@ -51,6 +57,15 @@ export type TaskView = {
   assigneeId: string | null;
   assigneeName: string | null;
   createdById: string | null;
+  size: TaskSize | null;
+  goalId: string | null;
+  cycleId: string | null;
+  customStatusId: string | null;
+  /** Order within a board column. */
+  position: number;
+  /** Set when the task was promoted from a checklist item. */
+  parentId: string | null;
+  labelIds: string[];
   /** Recurring tasks only: is the current day/week checked off? */
   doneThisPeriod: boolean;
   /** Recurring tasks only: oldest → newest, the last 7 periods. */
@@ -147,6 +162,7 @@ export async function listProjects(user: CurrentUser, opts: { includeArchived?: 
       const c = counts.find((x) => x.projectId === p.id);
       return {
         id: p.id,
+        key: p.key,
         name: decrypt(p.name, ctx.projectName(p.id)),
         description: decryptOpt(p.description, ctx.projectDesc(p.id)),
         color: p.color,
@@ -172,6 +188,8 @@ export async function getProject(user: CurrentUser, id: string) {
 /* ─── Tasks ───────────────────────────────────────────────────────────────── */
 
 export type TaskFilters = {
+  /** Only these task ids (archived projects are not hidden when set). */
+  ids?: string[];
   projectIds?: string[];
   cadence?: Cadence[];
   status?: TaskStatus[];
@@ -186,6 +204,7 @@ export type TaskFilters = {
 
 export async function listTasks(user: CurrentUser, f: TaskFilters = {}): Promise<TaskView[]> {
   const conds: (SQL | undefined)[] = [await taskScope(user)];
+  if (f.ids) conds.push(f.ids.length ? inArray(schema.tasks.id, f.ids) : sql`false`);
   if (f.personalOnly) conds.push(isNull(schema.tasks.projectId));
   else if (f.projectIds?.length) conds.push(inArray(schema.tasks.projectId, f.projectIds));
   if (f.cadence?.length) conds.push(inArray(schema.tasks.cadence, f.cadence));
@@ -202,6 +221,7 @@ export async function listTasks(user: CurrentUser, f: TaskFilters = {}): Promise
     .select({
       task: schema.tasks,
       projectName: schema.projects.name,
+      projectKey: schema.projects.key,
       projectColor: schema.projects.color,
       projectStatus: schema.projects.status,
       assigneeName: schema.users.name,
@@ -212,7 +232,7 @@ export async function listTasks(user: CurrentUser, f: TaskFilters = {}): Promise
     .where(and(...conds))
     .orderBy(desc(schema.tasks.createdAt));
 
-  const visible = rows.filter((r) => r.projectStatus !== "archived" || f.projectIds?.length);
+  const visible = rows.filter((r) => r.projectStatus !== "archived" || f.projectIds?.length || f.ids?.length);
   const recurringIds = visible.filter((r) => r.task.cadence !== "once").map((r) => r.task.id);
   const daily = recentPeriods("daily", user.timezone, 7);
   const weekly = recentPeriods("weekly", user.timezone, 7);
@@ -228,6 +248,15 @@ export async function listTasks(user: CurrentUser, f: TaskFilters = {}): Promise
         )
     : [];
   const done = new Set(checkins.map((c) => `${c.taskId}|${c.periodKey}`));
+  const visibleIds = visible.map((r) => r.task.id);
+  const labelRows = visibleIds.length
+    ? await db
+        .select({ taskId: schema.taskLabels.taskId, labelId: schema.taskLabels.labelId })
+        .from(schema.taskLabels)
+        .where(inArray(schema.taskLabels.taskId, visibleIds))
+    : [];
+  const labelsByTask = new Map<string, string[]>();
+  for (const l of labelRows) labelsByTask.set(l.taskId, [...(labelsByTask.get(l.taskId) ?? []), l.labelId]);
 
   const q = f.q?.trim().toLowerCase();
   const out: TaskView[] = [];
@@ -240,6 +269,8 @@ export async function listTasks(user: CurrentUser, f: TaskFilters = {}): Promise
     const history = keys.map((key) => ({ key, done: done.has(`${t.id}|${key}`) }));
     out.push({
       id: t.id,
+      key: formatTaskKey(t.projectId ? r.projectKey : null, t.number),
+      number: t.number,
       title,
       notes,
       cadence: t.cadence,
@@ -256,11 +287,52 @@ export async function listTasks(user: CurrentUser, f: TaskFilters = {}): Promise
       assigneeId: t.assigneeId,
       assigneeName: r.assigneeName,
       createdById: t.createdById,
+      size: t.size,
+      goalId: t.goalId,
+      cycleId: t.cycleId,
+      customStatusId: t.customStatusId,
+      position: t.position,
+      parentId: t.parentId,
+      labelIds: labelsByTask.get(t.id) ?? [],
       doneThisPeriod: history.at(-1)?.done ?? false,
       history,
     });
   }
   return out;
+}
+
+/** One task the user can see, by id (includes paused tasks and archived projects). */
+export async function getTask(user: CurrentUser, id: string): Promise<TaskView | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  const [task] = await listTasks(user, { ids: [id], includePaused: true });
+  return task ?? null;
+}
+
+/** Resolves a key like `WEB-12` / `T-7` to a task the user can see, else null. */
+export async function getTaskByKey(user: CurrentUser, key: string): Promise<TaskView | null> {
+  const parsed = parseTaskKey(key);
+  if (!parsed) return null;
+  const candidates: { id: string }[] = [];
+  if (parsed.personal) {
+    candidates.push(
+      ...(await db
+        .select({ id: schema.tasks.id })
+        .from(schema.tasks)
+        .where(and(isNull(schema.tasks.projectId), eq(schema.tasks.number, parsed.number)))),
+    );
+  } else {
+    candidates.push(
+      ...(await db
+        .select({ id: schema.tasks.id })
+        .from(schema.tasks)
+        .innerJoin(schema.projects, eq(schema.tasks.projectId, schema.projects.id))
+        .where(and(eq(schema.projects.key, parsed.prefix), eq(schema.tasks.number, parsed.number)))),
+    );
+  }
+  if (!candidates.length) return null;
+  // listTasks applies the user's access scope.
+  const [task] = await listTasks(user, { ids: candidates.map((c) => c.id), includePaused: true });
+  return task ?? null;
 }
 
 /* ─── Dashboard ───────────────────────────────────────────────────────────── */

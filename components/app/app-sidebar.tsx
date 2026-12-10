@@ -3,14 +3,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BellIcon,
   DownloadIcon,
+  FileBarChartIcon,
   FolderKanbanIcon,
+  PlugIcon,
   LayoutDashboardIcon,
   ListTodoIcon,
   ScrollTextIcon,
   Settings2Icon,
   SlidersHorizontalIcon,
   UsersIcon,
+  UsersRoundIcon,
 } from "lucide-react";
 import {
   Sidebar,
@@ -30,14 +34,18 @@ import { LogoMark } from "@/components/brand/logo";
 const NAV = {
   main: [
     { href: "/dashboard", label: "Today", icon: LayoutDashboardIcon },
+    { href: "/inbox", label: "Inbox", icon: BellIcon },
     { href: "/tasks", label: "Tasks", icon: ListTodoIcon },
     { href: "/projects", label: "Projects", icon: FolderKanbanIcon },
+    { href: "/standup", label: "Stand-up", icon: UsersRoundIcon },
+    { href: "/reports", label: "Reports", icon: FileBarChartIcon },
     { href: "/export", label: "Export", icon: DownloadIcon },
   ],
   account: [{ href: "/settings", label: "Settings", icon: Settings2Icon }],
   admin: [
     { href: "/admin", label: "Users", icon: UsersIcon },
     { href: "/admin/settings", label: "Workspace", icon: SlidersHorizontalIcon },
+    { href: "/admin/integrations", label: "Integrations", icon: PlugIcon },
     { href: "/admin/audit", label: "Audit log", icon: ScrollTextIcon },
   ],
 };

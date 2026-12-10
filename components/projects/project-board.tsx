@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TaskDialog } from "@/components/tasks/task-dialog";
 import { PriorityBadge } from "@/components/tasks/badges";
+import { useOpenTask } from "@/components/task-panel/use-open-task";
 import { setTaskStatus } from "@/app/actions/work";
 import { STATUSES, STATUS_LABEL } from "@/lib/constants";
 import type { Member, TaskView } from "@/lib/data";
@@ -88,7 +89,7 @@ export function ProjectBoard({
               )}
               {column.map((t) => (
                 <li key={t.id}>
-                  <BoardCard task={t} projects={projects} members={members} today={today} />
+                  <BoardCard task={t} today={today} />
                 </li>
               ))}
             </ul>
@@ -99,18 +100,9 @@ export function ProjectBoard({
   );
 }
 
-function BoardCard({
-  task,
-  projects,
-  members,
-  today,
-}: {
-  task: TaskView;
-  projects: ProjectChoice[];
-  members: Member[];
-  today: string;
-}) {
+function BoardCard({ task, today }: { task: TaskView; today: string }) {
   const [pending, start] = useTransition();
+  const { open: openTask } = useOpenTask();
   const overdue = task.dueDate && task.status !== "done" && task.dueDate < today;
 
   function move(status: TaskStatus) {
@@ -129,18 +121,18 @@ function BoardCard({
       )}
     >
       <div className="flex items-start gap-1.5">
-        <TaskDialog projects={projects} members={members} task={task}>
-          <button
-            type="button"
-            className={cn(
-              "min-w-0 flex-1 rounded-sm text-left text-sm leading-snug font-medium break-words",
-              "hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none",
-              task.status === "done" && "text-muted-foreground line-through decoration-muted-foreground/50",
-            )}
-          >
-            {task.title}
-          </button>
-        </TaskDialog>
+        <button
+          type="button"
+          onClick={() => openTask(task.key)}
+          className={cn(
+            "min-w-0 flex-1 rounded-sm text-left text-sm leading-snug font-medium break-words",
+            "hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none",
+            task.status === "done" && "text-muted-foreground line-through decoration-muted-foreground/50",
+          )}
+        >
+          <span className="mr-1.5 font-mono text-[11px] font-normal text-muted-foreground no-underline">{task.key}</span>
+          {task.title}
+        </button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button

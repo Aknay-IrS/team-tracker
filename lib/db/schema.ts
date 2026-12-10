@@ -10,7 +10,16 @@ import {
   index,
   uniqueIndex,
   boolean,
+  doublePrecision,
+  customType,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+
+/** Raw binary column (encrypted bytes for attachments). */
+const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
+  dataType: () => "bytea",
+  fromDriver: (v) => (Buffer.isBuffer(v) ? v : Buffer.from(v)),
+});
 
 export const roleEnum = pgEnum("role", ["admin", "member"]);
 export const userStatusEnum = pgEnum("user_status", ["active", "disabled"]);
@@ -19,6 +28,9 @@ export const cadenceEnum = pgEnum("cadence", ["once", "daily", "weekly"]);
 export const taskStatusEnum = pgEnum("task_status", ["todo", "in_progress", "blocked", "done"]);
 export const priorityEnum = pgEnum("priority", ["low", "medium", "high", "urgent"]);
 export const projectStatusEnum = pgEnum("project_status", ["active", "on_hold", "completed", "archived"]);
+export const taskSizeEnum = pgEnum("task_size", ["s", "m", "l"]);
+export const cycleStatusEnum = pgEnum("cycle_status", ["planned", "active", "completed"]);
+export const goalStatusEnum = pgEnum("goal_status", ["active", "done"]);
 
 /* ─── Identity ─────────────────────────────────────────────────────────────── */
 
@@ -38,6 +50,10 @@ export const users = pgTable("users", {
   // current (unverified) password. Verification only succeeds from that browser,
   // which blocks "pre-account takeover" (attacker registers your email first).
   pendingNonceHash: text("pending_nonce_hash"),
+  /** Instant email for mentions & assignments. */
+  emailMentions: boolean("email_mentions").notNull().default(true),
+  /** Daily digest of unread notifications. */
+  emailDigest: boolean("email_digest").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -84,6 +100,10 @@ export const verificationCodes = pgTable(
 
 export const projects = pgTable("projects", {
   id: uuid("id").primaryKey().defaultRandom(),
+  /** Short uppercase prefix for task keys, e.g. "WEB" → WEB-12. */
+  key: text("key").notNull().unique(),
+  /** Next per-project task number (allocated atomically, see lib/keys.ts). */
+  nextNumber: integer("next_number").notNull().default(1),
   name: text("name").notNull(), // encrypted
   description: text("description"), // encrypted
   color: text("color").notNull().default("indigo"),
@@ -114,6 +134,8 @@ export const tasks = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    /** Per-project sequence; personal tasks use the workspace sequence (key T-n). */
+    number: integer("number").notNull(),
     title: text("title").notNull(), // encrypted
     notes: text("notes"), // encrypted
     cadence: cadenceEnum("cadence").notNull().default("once"),
@@ -124,6 +146,14 @@ export const tasks = pgTable(
     dueDate: date("due_date"),
     // Recurring tasks: paused tasks stop appearing in Today / This week.
     paused: boolean("paused").notNull().default(false),
+    size: taskSizeEnum("size"),
+    goalId: uuid("goal_id").references(() => goals.id, { onDelete: "set null" }),
+    cycleId: uuid("cycle_id").references(() => cycles.id, { onDelete: "set null" }),
+    customStatusId: uuid("custom_status_id").references(() => projectStatuses.id, { onDelete: "set null" }),
+    /** Order within a board column. */
+    position: doublePrecision("position").notNull().default(0),
+    /** Task promoted from a checklist item. */
+    parentId: uuid("parent_id").references((): AnyPgColumn => tasks.id, { onDelete: "set null" }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -132,6 +162,7 @@ export const tasks = pgTable(
     index("tasks_project_idx").on(t.projectId),
     index("tasks_assignee_idx").on(t.assigneeId),
     index("tasks_creator_idx").on(t.createdById),
+    uniqueIndex("tasks_project_number_uq").on(t.projectId, t.number),
   ],
 );
 
@@ -149,6 +180,213 @@ export const taskCheckins = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("checkins_task_period_uq").on(t.taskId, t.periodKey)],
+);
+
+/* ─── Collaboration ────────────────────────────────────────────────────────── */
+
+export const taskComments = pgTable(
+  "task_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    body: text("body").notNull(), // encrypted
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("comments_task_idx").on(t.taskId, t.createdAt)],
+);
+
+export const taskActivity = pgTable(
+  "task_activity",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    kind: text("kind").notNull(),
+    data: text("data"), // encrypted JSON
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("activity_task_idx").on(t.taskId, t.createdAt),
+    index("activity_created_idx").on(t.createdAt),
+    index("activity_actor_idx").on(t.actorId, t.createdAt),
+  ],
+);
+
+export const checklistItems = pgTable(
+  "checklist_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    text: text("text").notNull(), // encrypted
+    done: boolean("done").notNull().default(false),
+    position: doublePrecision("position").notNull().default(0),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneById: uuid("done_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("checklist_task_idx").on(t.taskId)],
+);
+
+export const labels = pgTable("labels", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(), // encrypted
+  color: text("color").notNull().default("slate"), // one of PROJECT_COLORS
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const taskLabels = pgTable(
+  "task_labels",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    labelId: uuid("label_id")
+      .notNull()
+      .references(() => labels.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.labelId] }), index("task_labels_label_idx").on(t.labelId)],
+);
+
+export const taskWatchers = pgTable(
+  "task_watchers",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.userId] }), index("watchers_user_idx").on(t.userId)],
+);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    taskId: uuid("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    kind: text("kind").notNull(),
+    data: text("data"), // encrypted JSON
+    readAt: timestamp("read_at", { withTimezone: true }),
+    emailedAt: timestamp("emailed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("notifications_user_idx").on(t.userId, t.readAt, t.createdAt)],
+);
+
+/* ─── Planning ─────────────────────────────────────────────────────────────── */
+
+export const cycles = pgTable(
+  "cycles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(), // encrypted
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    status: cycleStatusEnum("status").notNull().default("planned"),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("cycles_project_idx").on(t.projectId)],
+);
+
+export const goals = pgTable(
+  "goals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(), // encrypted
+    description: text("description"), // encrypted
+    color: text("color").notNull().default("indigo"),
+    targetDate: date("target_date"),
+    status: goalStatusEnum("status").notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("goals_project_idx").on(t.projectId)],
+);
+
+/** Custom board columns per project, each mapped to a base status category. */
+export const projectStatuses = pgTable(
+  "project_statuses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(), // encrypted
+    category: taskStatusEnum("category").notNull(),
+    position: doublePrecision("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("project_statuses_project_idx").on(t.projectId)],
+);
+
+/** `taskId` waits on `dependsOnId`. */
+export const taskDependencies = pgTable(
+  "task_dependencies",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    dependsOnId: uuid("depends_on_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.dependsOnId] }), index("deps_depends_on_idx").on(t.dependsOnId)],
+);
+
+export const timeEntries = pgTable(
+  "time_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    minutes: integer("minutes").notNull(),
+    day: date("day").notNull(),
+    note: text("note"), // encrypted
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("time_user_day_idx").on(t.userId, t.day), index("time_task_idx").on(t.taskId)],
+);
+
+export const attachments = pgTable(
+  "attachments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    uploaderId: uuid("uploader_id").references(() => users.id, { onDelete: "set null" }),
+    filename: text("filename").notNull(), // encrypted
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(), // encrypted bytes (encryptBytes)
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("attachments_task_idx").on(t.taskId)],
 );
 
 /* ─── Administration ───────────────────────────────────────────────────────── */
@@ -183,3 +421,16 @@ export type Cadence = (typeof cadenceEnum.enumValues)[number];
 export type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
 export type Priority = (typeof priorityEnum.enumValues)[number];
 export type ProjectStatus = (typeof projectStatusEnum.enumValues)[number];
+export type TaskSize = (typeof taskSizeEnum.enumValues)[number];
+export type CycleStatus = (typeof cycleStatusEnum.enumValues)[number];
+export type GoalStatus = (typeof goalStatusEnum.enumValues)[number];
+export type TaskComment = typeof taskComments.$inferSelect;
+export type TaskActivityRow = typeof taskActivity.$inferSelect;
+export type ChecklistItem = typeof checklistItems.$inferSelect;
+export type Label = typeof labels.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
+export type Cycle = typeof cycles.$inferSelect;
+export type Goal = typeof goals.$inferSelect;
+export type ProjectStatusRow = typeof projectStatuses.$inferSelect;
+export type TimeEntry = typeof timeEntries.$inferSelect;
+export type Attachment = typeof attachments.$inferSelect;

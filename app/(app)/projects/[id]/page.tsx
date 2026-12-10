@@ -26,6 +26,8 @@ import {
 } from "@/components/projects/project-bits";
 import { TaskDialog } from "@/components/tasks/task-dialog";
 import { TaskList } from "@/components/tasks/task-list";
+import { BacklogTab } from "@/components/planning/backlog-tab";
+import { GoalsTab } from "@/components/planning/goals-tab";
 import { requireUser } from "@/lib/auth";
 import { getProject, listMembers, listProjects, listTasks } from "@/lib/data";
 import { currentPeriods } from "@/lib/periods";
@@ -90,6 +92,9 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <ProjectMark color={project.color} className="size-3.5" />
             <h1 className="font-display text-2xl break-words">{project.name}</h1>
+            <span className="font-mono text-xs font-medium text-muted-foreground" title="Task key prefix">
+              {project.key}
+            </span>
             <ProjectStatusBadge status={project.status} />
           </div>
           {project.description && (
@@ -159,6 +164,12 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
             <TabsTrigger value="board" className={TAB_CLASS}>
               Board
             </TabsTrigger>
+            <TabsTrigger value="backlog" className={TAB_CLASS}>
+              Backlog
+            </TabsTrigger>
+            <TabsTrigger value="goals" className={TAB_CLASS}>
+              Goals
+            </TabsTrigger>
             <TabsTrigger value="recurring" className={TAB_CLASS}>
               Recurring <TabCount n={recurring.length} />
             </TabsTrigger>
@@ -169,6 +180,12 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
         </div>
         <TabsContent value="board">
           <ProjectBoard tasks={tasks} projects={choices} members={members} projectId={project.id} today={today} />
+        </TabsContent>
+        <TabsContent value="backlog">
+          <BacklogTab projectId={project.id} canManage={project.canManage} />
+        </TabsContent>
+        <TabsContent value="goals">
+          <GoalsTab projectId={project.id} canManage={project.canManage} />
         </TabsContent>
         <TabsContent value="recurring">
           {recurring.length ? (
