@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull } from "drizzle-orm";
 import { db, schema } from "./db";
 import { hmac, numericCode, safeEqualHex } from "./crypto";
 import { sendCodeEmail } from "./email";
@@ -9,6 +9,7 @@ type Purpose = "verify_email" | "reset_password";
 const MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 60_000;
 const MAX_PER_HOUR = 5;
+const MAX_PER_DAY = 15;
 
 const codeHash = (userId: string, purpose: Purpose, code: string) => hmac(`${purpose}:${userId}:${code}`);
 
@@ -38,6 +39,19 @@ export async function issueCode(
   if (recent.length >= MAX_PER_HOUR) {
     return { ok: false, error: "Too many codes requested. Try again in an hour." };
   }
+  const [{ today }] = await db
+    .select({ today: count() })
+    .from(schema.verificationCodes)
+    .where(
+      and(
+        eq(schema.verificationCodes.userId, user.id),
+        gt(schema.verificationCodes.createdAt, new Date(Date.now() - 24 * 60 * 60_000)),
+      ),
+    );
+  // 15 codes × 5 attempts = at most 75 guesses/day against a 1,000,000 space.
+  if (today >= MAX_PER_DAY) {
+    return { ok: false, error: "Too many codes requested today. Try again tomorrow or contact an administrator." };
+  }
 
   // Only the newest code is valid.
   await db
@@ -61,7 +75,11 @@ export async function issueCode(
   });
 
   const kind = opts.invite ? "invite" : purpose === "verify_email" ? "verify" : "reset";
-  await sendCodeEmail(user.email, user.name, kind, code);
+  try {
+    await sendCodeEmail(user.email, user.name, kind, code);
+  } catch {
+    return { ok: false, error: "We couldn't send the email. Try again in a moment." };
+  }
   return { ok: true };
 }
 

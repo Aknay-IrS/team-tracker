@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import { Providers } from "@/components/providers";
 import "./globals.css";
@@ -21,9 +22,12 @@ export const viewport: Viewport = {
 };
 
 // Applies the saved accent before first paint so there is no colour flash.
-const accentScript = `try{var a=localStorage.getItem("tt-accent");if(a)document.documentElement.dataset.accent=a}catch(e){}`;
+// The accent id is whitelisted, so a tampered localStorage value can't inject anything.
+const accentScript = `try{var a=localStorage.getItem("tt-accent");if(/^(indigo|ocean|teal|forest|amber|rose|graphite)$/.test(a||""))document.documentElement.dataset.accent=a}catch(e){}`;
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // Per-request CSP nonce from proxy.ts (also makes every route dynamic).
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html
       lang="en"
@@ -31,10 +35,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geist.variable} ${geistMono.variable} ${display.variable} h-full antialiased`}
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: accentScript }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: accentScript }} />
       </head>
       <body className="min-h-full">
-        <Providers>{children}</Providers>
+        <Providers nonce={nonce}>{children}</Providers>
       </body>
     </html>
   );

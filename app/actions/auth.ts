@@ -1,16 +1,20 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { count, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { hashPassword, passwordProblems, verifyPassword } from "@/lib/password";
 import { createSession, destroyAllSessions, destroySession } from "@/lib/session";
 import { consumeCode, issueCode } from "@/lib/codes";
+import { sendAccountExistsEmail } from "@/lib/email";
 import { audit } from "@/lib/audit";
 import { adminEmails } from "@/lib/env";
 import { getSettings } from "@/lib/settings";
 import { isValidTimezone } from "@/lib/periods";
+import { randomToken, sha256, safeEqualHex } from "@/lib/crypto";
+import { ipAllowed, TOO_MANY } from "@/lib/rate-limit";
 
 export type FormState =
   | {
@@ -22,10 +26,13 @@ export type FormState =
 
 const LOCK_AFTER = 5;
 const LOCK_MINUTES = 15;
+const MAX_PASSWORD = 256;
+const isProd = process.env.NODE_ENV === "production";
+const PENDING_COOKIE = isProd ? "__Host-tt_pending" : "tt_pending";
 
 const email = z.string().trim().toLowerCase().email("Enter a valid email address.").max(254);
 
-const str = (fd: FormData, key: string) => String(fd.get(key) ?? "");
+const str = (fd: FormData, key: string, max = 1000) => String(fd.get(key) ?? "").slice(0, max);
 
 async function findUserByEmail(address: string) {
   const [user] = await db.select().from(schema.users).where(eq(schema.users.email, address)).limit(1);
@@ -33,21 +40,39 @@ async function findUserByEmail(address: string) {
 }
 
 function safeNext(next: string) {
-  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/dashboard";
+  // Only same-origin absolute paths; reject protocol-relative and backslash tricks.
+  return /^\/(?![\/\\])[^\s]*$/.test(next) ? next : "/dashboard";
 }
+
+/** Binds an unverified account's password to this browser (see users.pendingNonceHash). */
+async function bindPendingBrowser(userId: string) {
+  const nonce = randomToken();
+  await db.update(schema.users).set({ pendingNonceHash: sha256(nonce) }).where(eq(schema.users.id, userId));
+  (await cookies()).set(PENDING_COOKIE, nonce, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60,
+  });
+}
+
+const verifyUrl = (address: string) => `/verify?email=${encodeURIComponent(address)}`;
 
 /* ─── Sign up ─────────────────────────────────────────────────────────────── */
 
 export async function signup(_: FormState, fd: FormData): Promise<FormState> {
-  const fields = { name: str(fd, "name"), email: str(fd, "email") };
+  const fields = { name: str(fd, "name", 200), email: str(fd, "email", 320) };
   const parsed = z
     .object({ name: z.string().trim().min(1, "Tell us your name.").max(80), email })
     .safeParse(fields);
   if (!parsed.success) return { error: parsed.error.issues[0].message, fields };
 
-  const password = str(fd, "password");
+  const password = str(fd, "password", MAX_PASSWORD + 1);
   const problem = passwordProblems(password);
   if (problem) return { error: problem, fields };
+
+  if (!(await ipAllowed("signup"))) return { error: TOO_MANY, fields };
 
   const settings = await getSettings();
   const domain = parsed.data.email.split("@")[1];
@@ -66,13 +91,24 @@ export async function signup(_: FormState, fd: FormData): Promise<FormState> {
   const existing = await findUserByEmail(parsed.data.email);
   if (existing) {
     if (!existing.emailVerifiedAt && existing.passwordHash) {
+      // Unverified self-signup: the newest sign-up wins, bound to this browser.
+      // Only whoever can read the inbox *and* holds this browser's cookie can verify.
+      await db
+        .update(schema.users)
+        .set({ name: parsed.data.name, passwordHash: await hashPassword(password) })
+        .where(eq(schema.users.id, existing.id));
+      await bindPendingBrowser(existing.id);
       await issueCode(existing, "verify_email");
-      redirect(`/verify?email=${encodeURIComponent(existing.email)}`);
+    } else if (existing.status === "active") {
+      // Verified or invited account: tell the owner by email, reveal nothing here.
+      try {
+        await sendAccountExistsEmail(existing.email, existing.name);
+      } catch {}
     }
-    return { error: "An account with this email already exists. Sign in or reset your password.", fields };
+    redirect(verifyUrl(parsed.data.email));
   }
 
-  const tz = str(fd, "timezone");
+  const tz = str(fd, "timezone", 100);
   const role = isFirstUser || adminEmails().includes(parsed.data.email) ? "admin" : "member";
   const [user] = await db
     .insert(schema.users)
@@ -86,25 +122,37 @@ export async function signup(_: FormState, fd: FormData): Promise<FormState> {
     .returning();
 
   await audit(user.id, "user.signup", { type: "user", id: user.id }, role === "admin" ? "as admin" : undefined);
+  await bindPendingBrowser(user.id);
   const sent = await issueCode(user, "verify_email");
   if (!sent.ok) return { error: sent.error, fields };
-  redirect(`/verify?email=${encodeURIComponent(user.email)}`);
+  redirect(verifyUrl(user.email));
 }
 
 /* ─── Email verification ──────────────────────────────────────────────────── */
 
 export async function verifyEmail(_: FormState, fd: FormData): Promise<FormState> {
-  const address = email.safeParse(str(fd, "email"));
-  const code = str(fd, "code").replace(/\D/g, "");
+  const invalid = { error: "That code is invalid or has expired." };
+  const address = email.safeParse(str(fd, "email", 320));
+  const code = str(fd, "code", 20).replace(/\D/g, "");
   if (!address.success) return { error: "Missing email address." };
+  if (!(await ipAllowed("code"))) return { error: TOO_MANY };
+
   const user = await findUserByEmail(address.data);
-  if (!user || !(await consumeCode(user.id, "verify_email", code))) {
-    return { error: "That code is invalid or has expired." };
+  if (!user || user.emailVerifiedAt || !user.pendingNonceHash) return invalid;
+
+  // Must be the same browser that set the password (pre-account-takeover defence).
+  const jar = await cookies();
+  const nonce = jar.get(PENDING_COOKIE)?.value;
+  if (!nonce || !safeEqualHex(sha256(nonce), user.pendingNonceHash)) {
+    return { error: "Please finish verification in the browser you signed up with, or sign in again to get a new code." };
   }
+  if (!(await consumeCode(user.id, "verify_email", code))) return invalid;
+
   await db
     .update(schema.users)
-    .set({ emailVerifiedAt: new Date(), lastLoginAt: new Date() })
+    .set({ emailVerifiedAt: new Date(), lastLoginAt: new Date(), pendingNonceHash: null })
     .where(eq(schema.users.id, user.id));
+  jar.delete(PENDING_COOKIE);
   await audit(user.id, "user.verified", { type: "user", id: user.id });
   if (user.status !== "active") return { error: "This account has been disabled." };
   await createSession(user.id);
@@ -112,30 +160,37 @@ export async function verifyEmail(_: FormState, fd: FormData): Promise<FormState
 }
 
 export async function resendCode(_: FormState, fd: FormData): Promise<FormState> {
-  const address = email.safeParse(str(fd, "email"));
+  const address = email.safeParse(str(fd, "email", 320));
   const purpose = str(fd, "purpose") === "reset_password" ? "reset_password" : "verify_email";
-  const generic = { message: "If that account exists, a new code is on its way." };
+  const generic = { message: "If that account needs a code, a new one is on its way." };
   if (!address.success) return generic;
+  if (!(await ipAllowed("email"))) return { error: TOO_MANY };
   const user = await findUserByEmail(address.data);
   if (!user || user.status !== "active") return generic;
-  if (purpose === "verify_email" && user.emailVerifiedAt) return generic;
-  const res = await issueCode(user, purpose);
-  return res.ok ? generic : { error: res.error };
+  if (purpose === "verify_email" && (user.emailVerifiedAt || !user.pendingNonceHash)) return generic;
+  await issueCode(user, purpose); // errors are not surfaced: they'd reveal the account exists
+  return generic;
 }
 
 /* ─── Login / logout ──────────────────────────────────────────────────────── */
 
 export async function login(_: FormState, fd: FormData): Promise<FormState> {
-  const fields = { email: str(fd, "email") };
+  const fields = { email: str(fd, "email", 320) };
+  // One message for unknown email, wrong password and locked account (no enumeration).
+  const invalid = {
+    error: "Email or password is incorrect. After 5 failed attempts, sign-in pauses for 15 minutes.",
+    fields,
+  };
   const address = email.safeParse(fields.email);
   if (!address.success) return { error: address.error.issues[0].message, fields };
-  const password = str(fd, "password");
-  const invalid = { error: "Email or password is incorrect.", fields };
+  const password = String(fd.get("password") ?? "");
+  if (!password || password.length > MAX_PASSWORD) return invalid;
+  if (!(await ipAllowed("login"))) return { error: TOO_MANY, fields };
 
   const user = await findUserByEmail(address.data);
   if (user?.lockedUntil && user.lockedUntil > new Date()) {
-    const mins = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60_000);
-    return { error: `Too many failed attempts. Try again in ${mins} minute${mins === 1 ? "" : "s"}.`, fields };
+    await verifyPassword(null, password); // equalise timing
+    return invalid;
   }
 
   const ok = await verifyPassword(user?.passwordHash ?? null, password);
@@ -155,12 +210,14 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
     return invalid;
   }
 
+  // Password is correct from here on, so account-specific messages are safe.
   if (user.status !== "active") {
     return { error: "This account has been disabled. Contact your administrator.", fields };
   }
   if (!user.emailVerifiedAt) {
+    await bindPendingBrowser(user.id);
     await issueCode(user, "verify_email");
-    redirect(`/verify?email=${encodeURIComponent(user.email)}`);
+    redirect(verifyUrl(user.email));
   }
 
   await db
@@ -169,7 +226,7 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
     .where(eq(schema.users.id, user.id));
   await createSession(user.id);
   await audit(user.id, "auth.login", { type: "user", id: user.id });
-  redirect(safeNext(str(fd, "next")));
+  redirect(safeNext(str(fd, "next", 2000)));
 }
 
 export async function logout() {
@@ -180,38 +237,40 @@ export async function logout() {
 /* ─── Password reset ──────────────────────────────────────────────────────── */
 
 export async function forgotPassword(_: FormState, fd: FormData): Promise<FormState> {
-  const address = email.safeParse(str(fd, "email"));
-  if (!address.success) return { error: address.error.issues[0].message, fields: { email: str(fd, "email") } };
+  const address = email.safeParse(str(fd, "email", 320));
+  if (!address.success) return { error: address.error.issues[0].message, fields: { email: str(fd, "email", 320) } };
+  if (!(await ipAllowed("email"))) return { error: TOO_MANY, fields: { email: address.data } };
   const user = await findUserByEmail(address.data);
   if (user && user.status === "active") {
-    const res = await issueCode(user, "reset_password");
-    if (!res.ok) return { error: res.error, fields: { email: address.data } };
+    await issueCode(user, "reset_password"); // outcome deliberately not surfaced
   }
   // Same outcome whether or not the account exists.
   redirect(`/reset-password?email=${encodeURIComponent(address.data)}`);
 }
 
 export async function resetPassword(_: FormState, fd: FormData): Promise<FormState> {
-  const fields = { email: str(fd, "email") };
+  const fields = { email: str(fd, "email", 320) };
   const address = email.safeParse(fields.email);
   if (!address.success) return { error: address.error.issues[0].message, fields };
-  const password = str(fd, "password");
-  if (password !== str(fd, "confirm")) return { error: "The two passwords don't match.", fields };
+  const password = str(fd, "password", MAX_PASSWORD + 1);
+  if (password !== str(fd, "confirm", MAX_PASSWORD + 1)) return { error: "The two passwords don't match.", fields };
   const problem = passwordProblems(password);
   if (problem) return { error: problem, fields };
+  if (!(await ipAllowed("code"))) return { error: TOO_MANY, fields };
 
   const user = await findUserByEmail(address.data);
-  const code = str(fd, "code").replace(/\D/g, "");
-  if (!user || !(await consumeCode(user.id, "reset_password", code))) {
+  const code = str(fd, "code", 20).replace(/\D/g, "");
+  if (!user || user.status !== "active" || !(await consumeCode(user.id, "reset_password", code))) {
     return { error: "That code is invalid or has expired.", fields };
   }
-  if (user.status !== "active") return { error: "This account has been disabled.", fields };
 
   await db
     .update(schema.users)
     .set({
       passwordHash: await hashPassword(password),
+      // Receiving the code proves control of the inbox.
       emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
+      pendingNonceHash: null,
       failedLogins: 0,
       lockedUntil: null,
       lastLoginAt: new Date(),

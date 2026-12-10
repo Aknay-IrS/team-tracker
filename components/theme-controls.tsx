@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { CheckIcon, MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -15,17 +15,29 @@ export const ACCENTS = [
   { id: "graphite", label: "Graphite", swatch: "oklch(0.4 0.02 275)" },
 ] as const;
 
+const accentListeners = new Set<() => void>();
+const subscribeAccent = (cb: () => void) => {
+  accentListeners.add(cb);
+  return () => accentListeners.delete(cb);
+};
+const noopSubscribe = () => () => {};
+
+/** True after hydration (server snapshot false), without setState-in-effect. */
+const useMounted = () => useSyncExternalStore(noopSubscribe, () => true, () => false);
+
 export function useAccent() {
-  const [accent, setAccentState] = useState<string>("indigo");
-  useEffect(() => {
-    setAccentState(document.documentElement.dataset.accent ?? "indigo");
-  }, []);
+  const accent = useSyncExternalStore(
+    subscribeAccent,
+    () => document.documentElement.dataset.accent ?? "indigo",
+    () => "indigo",
+  );
   const setAccent = (id: string) => {
+    if (!ACCENTS.some((a) => a.id === id)) return;
     document.documentElement.dataset.accent = id;
     try {
       localStorage.setItem("tt-accent", id);
     } catch {}
-    setAccentState(id);
+    accentListeners.forEach((l) => l());
   };
   return { accent, setAccent };
 }
@@ -55,8 +67,7 @@ export function AccentPicker({ className }: { className?: string }) {
 
 export function ThemeModePicker() {
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
   const modes = [
     { id: "light", label: "Light", icon: SunIcon },
     { id: "dark", label: "Dark", icon: MoonIcon },

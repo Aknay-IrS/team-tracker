@@ -43,18 +43,13 @@ function renderCodeEmail(kind: CodeEmailKind, code: string, name: string, link: 
   return { subject: `${c.subject}: ${code}`, html, text };
 }
 
-export async function sendCodeEmail(to: string, name: string, kind: CodeEmailKind, code: string) {
-  const path = kind === "verify" ? "/verify" : "/reset-password";
-  const link = `${appUrl()}${path}?email=${encodeURIComponent(to)}`;
-  const { subject, html, text } = renderCodeEmail(kind, code, name, link);
-
+async function deliver(to: string, subject: string, html: string, text: string) {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
-    console.log(`\n[email:dev] to=${to} kind=${kind} code=${code}\n            ${link}\n`);
+    console.log(`\n[email:dev] to=${to} subject="${subject}"\n${text}\n`);
     return;
   }
-  const resend = new Resend(key);
-  const { error } = await resend.emails.send({
+  const { error } = await new Resend(key).emails.send({
     from: process.env.EMAIL_FROM ?? `${appName()} <onboarding@resend.dev>`,
     to,
     subject,
@@ -65,4 +60,29 @@ export async function sendCodeEmail(to: string, name: string, kind: CodeEmailKin
     console.error("[email] Resend error:", error);
     throw new Error("We couldn't send the email. Try again in a moment.");
   }
+}
+
+/**
+ * Sent when someone tries to sign up with an address that already has an
+ * account, so the sign-up form never reveals which emails are registered.
+ */
+export async function sendAccountExistsEmail(to: string, name: string) {
+  const brand = escapeHtml(appName());
+  const login = `${appUrl()}/login`;
+  const reset = `${appUrl()}/forgot-password`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f6f6f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,sans-serif;color:#1c1c24">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:40px 16px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fff;border:1px solid #e8e8ee;border-radius:16px;padding:40px">
+<tr><td style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#6b6b80;font-weight:600">${brand}</td></tr>
+<tr><td style="padding-top:24px;font-size:22px;font-weight:600">You already have an account</td></tr>
+<tr><td style="padding-top:12px;font-size:15px;line-height:1.6;color:#4a4a5c">Hi ${escapeHtml(name)}, someone (hopefully you) tried to create a new account with this email address. You can <a href="${login}" style="color:#3b2fa6">sign in</a> or <a href="${reset}" style="color:#3b2fa6">reset your password</a>. If this wasn't you, no action is needed; your account is unchanged.</td></tr>
+</table></td></tr></table></body></html>`;
+  await deliver(to, "Sign-up attempt on your account", html, `You already have an account. Sign in: ${login}  Reset password: ${reset}`);
+}
+
+export async function sendCodeEmail(to: string, name: string, kind: CodeEmailKind, code: string) {
+  const path = kind === "verify" ? "/verify" : "/reset-password";
+  const link = `${appUrl()}${path}?email=${encodeURIComponent(to)}`;
+  const { subject, html, text } = renderCodeEmail(kind, code, name, link);
+  await deliver(to, subject, html, text);
 }

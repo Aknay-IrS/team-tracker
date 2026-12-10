@@ -1,6 +1,6 @@
 import "server-only";
-import { headers } from "next/headers";
 import { db, schema } from "./db";
+import { clientIp } from "./rate-limit";
 
 export async function audit(
   actorId: string | null,
@@ -10,13 +10,12 @@ export async function audit(
 ) {
   let ip: string | null = null;
   try {
-    const h = await headers();
-    ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip");
+    ip = (await clientIp()).slice(0, 64);
   } catch {}
   try {
     await db.insert(schema.auditLog).values({
       actorId,
-      action,
+      action: action.slice(0, 80),
       targetType: target?.type ?? null,
       targetId: target?.id ?? null,
       detail: detail?.slice(0, 500) ?? null,

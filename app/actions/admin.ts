@@ -97,7 +97,7 @@ export async function adminUserAction(
   }
   switch (action) {
     case "verify":
-      await db.update(schema.users).set({ emailVerifiedAt: new Date() }).where(eq(schema.users.id, id));
+      await db.update(schema.users).set({ emailVerifiedAt: new Date(), pendingNonceHash: null }).where(eq(schema.users.id, id));
       break;
     case "unlock":
       await db.update(schema.users).set({ failedLogins: 0, lockedUntil: null }).where(eq(schema.users.id, id));

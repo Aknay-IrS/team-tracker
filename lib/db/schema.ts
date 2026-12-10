@@ -34,7 +34,18 @@ export const users = pgTable("users", {
   failedLogins: integer("failed_logins").notNull().default(0),
   lockedUntil: timestamp("locked_until", { withTimezone: true }),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  // SHA-256 of a nonce held in an HttpOnly cookie by the browser that set the
+  // current (unverified) password. Verification only succeeds from that browser,
+  // which blocks "pre-account takeover" (attacker registers your email first).
+  pendingNonceHash: text("pending_nonce_hash"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Fixed-window counters for IP / account rate limiting. Keys are hashed. */
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull().default(0),
+  resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
 });
 
 export const sessions = pgTable(
