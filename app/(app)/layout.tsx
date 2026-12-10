@@ -4,6 +4,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AppSidebar, NavGroup } from "@/components/app/app-sidebar";
 import { UserMenu } from "@/components/app/user-menu";
+import { HelpPanel } from "@/components/help/help-panel";
 import { getCurrentUser } from "@/lib/auth";
 
 /**
@@ -26,13 +27,14 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
           </Suspense>
         }
       />
-      <SidebarInset>
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-          <SidebarTrigger className="-ml-1" />
+      <SidebarInset className="min-w-0">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/75">
+          <SidebarTrigger className="-ml-1 text-muted-foreground" />
           <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
-          <span className="text-sm font-medium text-muted-foreground">Team Tracker</span>
+          <span className="text-sm text-muted-foreground">Team Tracker</span>
+          <HelpPanel className="ml-auto" />
         </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-10">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 lg:px-8">{children}</main>
       </SidebarInset>
     </SidebarProvider>
   );

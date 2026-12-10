@@ -3,7 +3,7 @@
 import { useMemo, useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { CalendarIcon, CheckIcon, ChevronDownIcon, PauseIcon, Trash2Icon, XIcon } from "lucide-react";
+import { AlertCircleIcon, CalendarIcon, CheckIcon, ChevronDownIcon, PauseIcon, Trash2Icon, UserIcon, XIcon } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,11 +28,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { STATUSES, STATUS_LABEL } from "@/lib/constants";
+import { PRIORITY_LABEL, STATUSES, STATUS_LABEL } from "@/lib/constants";
 import { bulkSetStatus, deleteTasks, setTaskStatus, toggleCheckin } from "@/app/actions/work";
 import type { Member, TaskView } from "@/lib/data";
 import type { TaskStatus } from "@/lib/db/schema";
-import { CadenceBadge, PriorityBadge, ProjectPill, STATUS_STYLE } from "./badges";
+import { CadenceBadge, LOZENGE, PriorityIcon, ProjectPill, STATUS_STYLE } from "./badges";
 import { TaskDialog, type ProjectOption } from "./task-dialog";
 
 type Optimistic =
@@ -66,6 +66,32 @@ const initials = (name: string) =>
     .slice(0, 2)
     .map((p) => p[0]!.toUpperCase())
     .join("");
+
+/** Small, token-friendly palette for assignee avatars; picked deterministically per name. */
+const AVATAR_TONES = [
+  "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+  "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  "bg-teal-500/15 text-teal-700 dark:text-teal-300",
+  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  "bg-amber-500/20 text-amber-800 dark:text-amber-300",
+  "bg-orange-500/15 text-orange-700 dark:text-orange-300",
+  "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+  "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+];
+function avatarTone(name: string) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
+  return AVATAR_TONES[Math.abs(h) % AVATAR_TONES.length];
+}
+
+/** Fixed column widths so metadata lines up from row to row (and with the header). */
+const COL = {
+  projectLg: "lg:w-36",
+  priority: "w-4",
+  due: "sm:w-[68px]",
+  status: "sm:w-[100px]",
+  avatar: "w-6 shrink-0",
+};
 
 const fromDay = (s: string) => {
   const [y, m, d] = s.split("-").map(Number);
@@ -145,143 +171,205 @@ export function TaskList({
   const allSelected = optimistic.length > 0 && visibleSelected.size === optimistic.length;
 
   if (!optimistic.length) {
-    return <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">{emptyMessage}</p>;
+    return (
+      <p className="rounded-lg border border-dashed bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground">
+        {emptyMessage}
+      </p>
+    );
   }
 
   return (
-    <div className="relative">
-      {selectable && (
-        <div className="flex items-center gap-3 px-3 pb-2 text-xs text-muted-foreground">
-          <Checkbox
-            aria-label="Select all tasks"
-            checked={allSelected ? true : visibleSelected.size ? "indeterminate" : false}
-            onCheckedChange={(v) => setSelected(v ? new Set(optimistic.map((t) => t.id)) : new Set())}
-          />
-          <span>
-            {optimistic.length} task{optimistic.length === 1 ? "" : "s"}
-          </span>
-        </div>
-      )}
+    // inline-size containment: long titles/notes truncate instead of widening the page.
+    <div className="relative [contain:inline-size]">
+      <div className="overflow-hidden rounded-lg border bg-card">
+        {selectable && (
+          <div className="flex h-9 items-center gap-3 border-b bg-muted/40 px-3 text-xs text-muted-foreground">
+            <Checkbox
+              aria-label="Select all tasks"
+              checked={allSelected ? true : visibleSelected.size ? "indeterminate" : false}
+              onCheckedChange={(v) => setSelected(v ? new Set(optimistic.map((t) => t.id)) : new Set())}
+            />
+            <span className="w-[18px]" aria-hidden />
+            <span className="flex-1 font-medium tabular-nums">
+              {visibleSelected.size ? `${visibleSelected.size} of ` : ""}
+              {optimistic.length} task{optimistic.length === 1 ? "" : "s"}
+            </span>
+            <div className="hidden items-center gap-4 text-[11px] font-medium tracking-wide uppercase sm:flex" aria-hidden>
+              {showProject && <span className={cn("hidden lg:block", COL.projectLg)}>Project</span>}
+              <span className={COL.priority} />
+              <span className={COL.due}>Due</span>
+              <span className={COL.status}>Status</span>
+            </div>
+            <span className={cn("hidden sm:block", COL.avatar)} aria-hidden />
+          </div>
+        )}
 
-      <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-        {optimistic.map((t) => {
-          const done = t.cadence === "once" ? t.status === "done" : t.doneThisPeriod;
-          const overdue = t.cadence === "once" && t.status !== "done" && t.dueDate && today && t.dueDate < today;
-          return (
-            <li
-              key={t.id}
-              className={cn(
-                "group flex items-start gap-3 px-3 py-3 transition-colors hover:bg-muted/40 sm:px-4",
-                visibleSelected.has(t.id) && "bg-accent/50",
-                t.paused && "opacity-60",
-              )}
-            >
-              {selectable && (
-                <Checkbox
-                  className="mt-1"
-                  aria-label={`Select ${t.title}`}
-                  checked={visibleSelected.has(t.id)}
-                  onCheckedChange={(v) => toggleSelect(t.id, Boolean(v))}
-                />
-              )}
-
-              <button
-                type="button"
-                onClick={() => toggleDone(t)}
-                disabled={t.paused}
-                aria-pressed={done}
-                aria-label={
-                  t.cadence === "once"
-                    ? done
-                      ? `Mark "${t.title}" as not done`
-                      : `Mark "${t.title}" as done`
-                    : done
-                      ? `Undo check-in for "${t.title}"`
-                      : `Check in "${t.title}" for this ${t.cadence === "daily" ? "day" : "week"}`
-                }
+        <ul className="divide-y">
+          {optimistic.map((t) => {
+            const done = t.cadence === "once" ? t.status === "done" : t.doneThisPeriod;
+            const overdue = Boolean(
+              t.cadence === "once" && t.status !== "done" && t.dueDate && today && t.dueDate < today,
+            );
+            const isSelected = visibleSelected.has(t.id);
+            return (
+              <li
+                key={t.id}
                 className={cn(
-                  "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-[1.5px] transition-all focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed",
-                  done
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-muted-foreground/40 text-transparent hover:border-primary hover:text-primary/50",
+                  "group flex items-start gap-3 px-3 py-2.5 transition-colors hover:bg-muted/50 sm:min-h-11 sm:items-center sm:py-1.5",
+                  isSelected && "bg-accent/60 hover:bg-accent/80",
+                  t.paused && "text-muted-foreground",
                 )}
               >
-                <CheckIcon className="size-3" strokeWidth={3} />
-              </button>
-
-              <div className="min-w-0 flex-1">
-                <TaskDialog task={t} projects={projects} members={members}>
-                  <button
-                    type="button"
-                    className={cn(
-                      "block max-w-full truncate text-left text-sm font-medium hover:underline hover:decoration-muted-foreground/40 hover:underline-offset-4",
-                      done && "text-muted-foreground line-through decoration-muted-foreground/50",
-                    )}
-                  >
-                    {t.title}
-                  </button>
-                </TaskDialog>
-                {!dense && t.notes && <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">{t.notes}</p>}
-
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                  {showProject && <ProjectPill name={t.projectName} color={t.projectColor} />}
-                  {t.cadence !== "once" && <CadenceBadge cadence={t.cadence} />}
-                  {t.paused && (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                      <PauseIcon className="size-3" /> Paused
-                    </span>
-                  )}
-                  {t.priority !== "medium" && <PriorityBadge priority={t.priority} />}
-                  {t.dueDate && (
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 text-[11px] whitespace-nowrap",
-                        overdue ? "font-medium text-destructive" : "text-muted-foreground",
-                      )}
-                    >
-                      <CalendarIcon className="size-3" />
-                      {overdue ? "Overdue · " : ""}
-                      {format(fromDay(t.dueDate), "d MMM")}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-3">
-                {t.cadence !== "once" && <HistoryDots task={t} />}
-                {t.cadence === "once" && (
-                  <StatusMenu
-                    status={t.status}
-                    onChange={(s) => run({ type: "status", ids: [t.id], status: s }, () => setTaskStatus(t.id, s))}
+                {selectable && (
+                  <Checkbox
+                    className="mt-0.5 sm:mt-0"
+                    aria-label={`Select ${t.title}`}
+                    checked={isSelected}
+                    onCheckedChange={(v) => toggleSelect(t.id, Boolean(v))}
                   />
                 )}
-                {t.assigneeName ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Avatar className="size-7">
-                        <AvatarFallback className="bg-accent text-[10px] font-semibold text-accent-foreground">
-                          {initials(t.assigneeName)}
-                        </AvatarFallback>
-                      </Avatar>
-                    </TooltipTrigger>
-                    <TooltipContent>{t.assigneeName}</TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <span className="hidden size-7 rounded-full border border-dashed sm:block" title="Unassigned" />
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+
+                <button
+                  type="button"
+                  onClick={() => toggleDone(t)}
+                  disabled={t.paused}
+                  aria-pressed={done}
+                  aria-label={
+                    t.cadence === "once"
+                      ? done
+                        ? `Mark "${t.title}" as not done`
+                        : `Mark "${t.title}" as done`
+                      : done
+                        ? `Undo check-in for "${t.title}"`
+                        : `Check in "${t.title}" for this ${t.cadence === "daily" ? "day" : "week"}`
+                  }
+                  className={cn(
+                    "grid size-[18px] shrink-0 place-items-center rounded-full border-[1.5px] transition-all focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 max-sm:mt-px",
+                    done
+                      ? "border-success bg-success text-background"
+                      : "border-muted-foreground/45 text-transparent hover:border-success hover:bg-success/10 hover:text-success",
+                  )}
+                >
+                  <CheckIcon className="size-[11px]" strokeWidth={3.5} />
+                </button>
+
+                <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
+                  {/* Title + inline notes preview */}
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <TaskDialog task={t} projects={projects} members={members}>
+                      <button
+                        type="button"
+                        className={cn(
+                          "max-w-full min-w-0 shrink truncate rounded-sm text-left text-sm font-medium text-foreground outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50",
+                          done && "font-normal text-muted-foreground line-through decoration-muted-foreground/50",
+                          t.paused && "text-muted-foreground",
+                        )}
+                      >
+                        {t.title}
+                      </button>
+                    </TaskDialog>
+                    {t.paused && (
+                      <span className={cn(LOZENGE, "shrink-0 bg-muted text-muted-foreground ring-1 ring-border ring-inset")}>
+                        <PauseIcon className="size-3" aria-hidden /> Paused
+                      </span>
+                    )}
+                    {!dense && t.notes && (
+                      <span className="hidden w-0 min-w-0 flex-1 truncate text-xs text-muted-foreground/80 md:block">
+                        {t.notes}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Metadata columns (wrap under the title on small screens) */}
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:mt-0 sm:flex-nowrap sm:gap-4">
+                    {showProject && (
+                      <span className={cn("min-w-0 sm:hidden lg:flex", COL.projectLg)}>
+                        <ProjectPill name={t.projectName} color={t.projectColor} />
+                      </span>
+                    )}
+
+                    <PriorityCell priority={t.priority} />
+
+                    <span className={cn("flex items-center", COL.due, t.cadence === "once" && !t.dueDate && "max-sm:hidden")}>
+                      {t.cadence !== "once" ? (
+                        <HistoryDots task={t} />
+                      ) : t.dueDate ? (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 text-xs whitespace-nowrap tabular-nums",
+                            overdue ? "font-medium text-destructive" : "text-muted-foreground",
+                          )}
+                          title={overdue ? "Overdue" : "Due date"}
+                        >
+                          {overdue ? (
+                            <AlertCircleIcon className="size-3.5" aria-hidden />
+                          ) : (
+                            <CalendarIcon className="size-3.5 opacity-70" aria-hidden />
+                          )}
+                          {overdue && <span className="sr-only">Overdue, due </span>}
+                          {format(fromDay(t.dueDate), "d MMM")}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground/40" aria-hidden>
+                          —
+                        </span>
+                      )}
+                    </span>
+
+                    <span className={cn("flex items-center", COL.status)}>
+                      {t.cadence === "once" ? (
+                        <StatusMenu
+                          status={t.status}
+                          onChange={(s) => run({ type: "status", ids: [t.id], status: s }, () => setTaskStatus(t.id, s))}
+                        />
+                      ) : (
+                        <CadenceBadge cadence={t.cadence} />
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                <span className={cn("flex justify-end max-sm:mt-px", COL.avatar)}>
+                  {t.assigneeName ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Avatar className="size-6" aria-label={`Assigned to ${t.assigneeName}`} role="img">
+                          <AvatarFallback className={cn("text-[10px] font-semibold", avatarTone(t.assigneeName))}>
+                            {initials(t.assigneeName)}
+                          </AvatarFallback>
+                        </Avatar>
+                      </TooltipTrigger>
+                      <TooltipContent>{t.assigneeName}</TooltipContent>
+                    </Tooltip>
+                  ) : (
+                    <span
+                      role="img"
+                      aria-label="Unassigned"
+                      title="Unassigned"
+                      className="grid size-6 place-items-center rounded-full border border-dashed border-muted-foreground/40 text-muted-foreground/60"
+                    >
+                      <UserIcon className="size-3" aria-hidden />
+                    </span>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
 
       {selectable && visibleSelected.size > 0 && (
         <div className="sticky bottom-4 z-10 mt-4 flex justify-center">
-          <div className="flex items-center gap-2 rounded-full border bg-popover px-3 py-2 shadow-lg">
-            <span className="px-2 text-sm font-medium">{visibleSelected.size} selected</span>
+          <div
+            role="toolbar"
+            aria-label="Bulk actions"
+            className="flex items-center gap-1.5 rounded-lg border bg-popover p-1.5 pl-3 shadow-lg shadow-foreground/5"
+          >
+            <span className="pr-2 text-sm font-medium tabular-nums">{visibleSelected.size} selected</span>
+            <span className="h-5 w-px bg-border" aria-hidden />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" className="rounded-full" disabled={pending}>
+                <Button size="sm" variant="ghost" disabled={pending}>
                   Set status <ChevronDownIcon className="size-3.5" />
                 </Button>
               </DropdownMenuTrigger>
@@ -296,7 +384,7 @@ export function TaskList({
                       run({ type: "status", ids, status: s }, () => bulkSetStatus(ids, s), `Updated ${ids.length} task(s)`);
                     }}
                   >
-                    <span className={cn("size-2 rounded-full", STATUS_STYLE[s].dot)} />
+                    <span className={cn("size-2 rounded-[3px]", STATUS_STYLE[s].dot)} aria-hidden />
                     {STATUS_LABEL[s]}
                   </DropdownMenuItem>
                 ))}
@@ -304,7 +392,7 @@ export function TaskList({
             </DropdownMenu>
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button size="sm" variant="outline" className="rounded-full text-destructive hover:text-destructive" disabled={pending}>
+                <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={pending}>
                   <Trash2Icon className="size-3.5" /> Delete
                 </Button>
               </AlertDialogTrigger>
@@ -333,13 +421,26 @@ export function TaskList({
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
-            <Button size="icon" variant="ghost" className="size-8 rounded-full" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
+            <Button size="icon" variant="ghost" className="size-8" aria-label="Clear selection" onClick={() => setSelected(new Set())}>
               <XIcon className="size-4" />
             </Button>
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+function PriorityCell({ priority }: { priority: TaskView["priority"] }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className={cn("flex shrink-0 justify-center", COL.priority, priority === "medium" && "max-sm:hidden")}>
+          <PriorityIcon priority={priority} />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{PRIORITY_LABEL[priority]} priority</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -352,21 +453,21 @@ function StatusMenu({ status, onChange }: { status: TaskStatus; onChange: (s: Ta
           type="button"
           aria-label={`Status: ${STATUS_LABEL[status]}. Change status`}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap transition hover:ring-1 hover:ring-border",
+            LOZENGE,
+            "group/status gap-0.5 pr-1 transition outline-none hover:brightness-95 focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:ring-2 data-[state=open]:ring-ring/40 dark:hover:brightness-110",
             s.cls,
           )}
         >
-          <span className={cn("size-1.5 rounded-full", s.dot)} aria-hidden />
           {STATUS_LABEL[status]}
-          <ChevronDownIcon className="size-3 opacity-60" />
+          <ChevronDownIcon className="size-3 opacity-50 transition-opacity group-hover/status:opacity-90" aria-hidden />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" className="w-44">
         {STATUSES.map((x) => (
           <DropdownMenuItem key={x} onSelect={() => x !== status && onChange(x)}>
-            <span className={cn("size-2 rounded-full", STATUS_STYLE[x].dot)} />
+            <span className={cn("size-2 rounded-[3px]", STATUS_STYLE[x].dot)} aria-hidden />
             {STATUS_LABEL[x]}
-            {x === status && <CheckIcon className="ml-auto size-3.5" />}
+            {x === status && <CheckIcon className="ml-auto size-3.5 text-primary" />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -378,21 +479,24 @@ function HistoryDots({ task }: { task: TaskView }) {
   const done = task.history.filter((h) => h.done).length;
   return (
     <div
-      className="hidden items-center gap-1 sm:flex"
+      className="flex items-center gap-[3px]"
       role="img"
       aria-label={`Completed ${done} of the last ${task.history.length} ${task.cadence === "daily" ? "days" : "weeks"}`}
     >
-      {task.history.map((h, i) => (
-        <span
-          key={h.key}
-          title={`${h.key}: ${h.done ? "done" : "missed"}`}
-          className={cn(
-            "size-2 rounded-full transition-colors",
-            h.done ? "bg-primary" : "bg-muted-foreground/20",
-            i === task.history.length - 1 && "ring-1 ring-primary/40 ring-offset-1 ring-offset-card",
-          )}
-        />
-      ))}
+      {task.history.map((h, i) => {
+        const current = i === task.history.length - 1;
+        return (
+          <span
+            key={h.key}
+            title={`${h.key}: ${h.done ? "done" : current ? "not yet" : "missed"}`}
+            className={cn(
+              "h-3 w-1.5 rounded-[2px] transition-colors",
+              h.done ? "bg-success" : "bg-muted-foreground/15",
+              current && !h.done && "bg-transparent ring-1 ring-muted-foreground/40 ring-inset",
+            )}
+          />
+        );
+      })}
     </div>
   );
 }

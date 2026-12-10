@@ -23,7 +23,7 @@ export default function ResetPasswordPage(props: PageProps<"/reset-password">) {
         <ResetLoader searchParams={props.searchParams} />
       </Suspense>
       <p className="mt-8 text-center text-sm text-muted-foreground">
-        <Link href="/login" className="font-medium text-foreground underline-offset-4 hover:underline">
+        <Link href="/login" className="font-medium text-primary underline-offset-4 hover:underline">
           Back to sign in
         </Link>
       </p>

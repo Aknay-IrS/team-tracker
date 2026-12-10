@@ -177,7 +177,7 @@ function UserRow({ user, isSelf, onDelete }: { user: AdminUserRow; isSelf: boole
     <TableRow className={cn(pending && "opacity-60", user.status === "disabled" && "text-muted-foreground")}>
       <TableCell className="pl-4">
         <div className="flex items-center gap-3">
-          <Avatar className="size-9">
+          <Avatar className="size-8">
             <AvatarFallback className="bg-accent text-xs font-semibold text-accent-foreground">
               {initials(user.name)}
             </AvatarFallback>

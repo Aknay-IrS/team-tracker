@@ -4,10 +4,9 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { EyeIcon, EyeOffIcon, LogOutIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,6 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { changePassword, signOutOtherSessions } from "@/app/actions/account";
 import { cn } from "@/lib/utils";
+import { SettingsFooter } from "@/components/settings/settings-section";
 
 /** Mirrors the server rule (10+ chars, 3 of 4 classes) and adds a rough strength estimate. */
 function strength(pw: string) {
@@ -116,46 +116,49 @@ export function SecurityCard() {
   }
 
   return (
-    <Card>
-      <form onSubmit={submit} className="contents">
-        <CardHeader>
-          <CardTitle>Security</CardTitle>
-          <CardDescription>Changing your password signs you out on every other device.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="pw-current">Current password</FieldLabel>
-              <PasswordInput id="pw-current" value={current} onChange={setCurrent} autoComplete="current-password" />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="pw-next">New password</FieldLabel>
-              <PasswordInput id="pw-next" value={next} onChange={setNext} autoComplete="new-password" />
-              <StrengthMeter value={next} />
-            </Field>
-            <Field data-invalid={mismatch || undefined}>
-              <FieldLabel htmlFor="pw-confirm">Confirm new password</FieldLabel>
-              <PasswordInput id="pw-confirm" value={confirm} onChange={setConfirm} autoComplete="new-password" />
-              {mismatch && <FieldDescription className="text-destructive">The passwords don&apos;t match.</FieldDescription>}
-            </Field>
-            {error && <FieldError>{error}</FieldError>}
-          </FieldGroup>
-          <div className="flex justify-end">
-            <Button type="submit" disabled={!canSubmit}>
+    <>
+      <Card className="gap-0 py-0">
+        <form onSubmit={submit} aria-labelledby="pw-heading" className="contents">
+          <CardContent className="py-6">
+            <h3 id="pw-heading" className="mb-4 text-sm font-medium">
+              Change password
+            </h3>
+            <FieldGroup className="gap-6">
+              <Field className="gap-2">
+                <FieldLabel htmlFor="pw-current">Current password</FieldLabel>
+                <PasswordInput id="pw-current" value={current} onChange={setCurrent} autoComplete="current-password" />
+              </Field>
+              <Field className="gap-2">
+                <FieldLabel htmlFor="pw-next">New password</FieldLabel>
+                <PasswordInput id="pw-next" value={next} onChange={setNext} autoComplete="new-password" />
+                <StrengthMeter value={next} />
+              </Field>
+              <Field data-invalid={mismatch || undefined} className="gap-2">
+                <FieldLabel htmlFor="pw-confirm">Confirm new password</FieldLabel>
+                <PasswordInput id="pw-confirm" value={confirm} onChange={setConfirm} autoComplete="new-password" />
+                {mismatch && <FieldDescription className="text-xs text-destructive">The passwords don&apos;t match.</FieldDescription>}
+              </Field>
+              {error && <FieldError>{error}</FieldError>}
+            </FieldGroup>
+          </CardContent>
+          <SettingsFooter hint="Changing your password signs you out on every other device.">
+            <Button type="submit" size="sm" disabled={!canSubmit}>
               {pending ? "Updating…" : "Change password"}
             </Button>
-          </div>
-        </CardContent>
-      </form>
-      <Separator />
-      <CardFooter className="flex flex-col items-start gap-3 pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-medium">Other sessions</p>
-          <p className="text-xs text-muted-foreground">Signed in on a shared or lost device? End every session except this one.</p>
+          </SettingsFooter>
+        </form>
+      </Card>
+
+      <Card className="flex-col gap-4 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h3 className="text-sm font-medium">Other sessions</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Signed in on a shared or lost device? End every session except this one.
+          </p>
         </div>
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button variant="outline" disabled={signingOut}>
+            <Button variant="outline" size="sm" className="self-start sm:self-auto" disabled={signingOut}>
               <LogOutIcon data-icon="inline-start" />
               Sign out other sessions
             </Button>
@@ -183,7 +186,7 @@ export function SecurityCard() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-      </CardFooter>
-    </Card>
+      </Card>
+    </>
   );
 }

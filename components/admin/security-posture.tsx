@@ -44,15 +44,15 @@ function EnvRow({
 }) {
   return (
     <div className="flex items-start gap-3">
-      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium">{label}</p>
         <p className="text-xs text-muted-foreground">{value}</p>
       </div>
       {ok ? (
-        <CheckCircle2Icon className="size-4 shrink-0 text-success" aria-label="OK" />
+        <CheckCircle2Icon className="size-4 shrink-0 text-success" aria-label="OK" role="img" />
       ) : (
-        <CircleAlertIcon className="size-4 shrink-0 text-warning" aria-label="Needs attention" />
+        <CircleAlertIcon className="size-4 shrink-0 text-warning" aria-label="Needs attention" role="img" />
       )}
     </div>
   );
@@ -63,8 +63,8 @@ export function SecurityPosture({ env }: { env: Env }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ShieldCheckIcon className="size-5 text-primary" />
+        <CardTitle className="flex items-center gap-2 text-[15px] font-semibold">
+          <ShieldCheckIcon className="size-4 text-primary" aria-hidden />
           Security posture
         </CardTitle>
         <CardDescription>How this deployment protects your team&apos;s data.</CardDescription>
@@ -98,7 +98,7 @@ export function SecurityPosture({ env }: { env: Env }) {
         <ul className="space-y-3">
           {CONTROLS.map((c) => (
             <li key={c.title} className="flex gap-3">
-              <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-success" />
+              <CheckCircle2Icon className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
               <div>
                 <p className="text-sm font-medium">{c.title}</p>
                 <p className="text-xs leading-relaxed text-muted-foreground">{c.detail}</p>

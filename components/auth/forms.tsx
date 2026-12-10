@@ -39,7 +39,7 @@ export function LoginForm({ next }: { next: string }) {
         <Field>
           <div className="flex items-center justify-between">
             <FieldLabel htmlFor="password">Password</FieldLabel>
-            <Link href="/forgot-password" className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+            <Link href="/forgot-password" className="text-xs font-medium text-primary underline-offset-4 hover:underline">
               Forgot password?
             </Link>
           </div>
@@ -49,7 +49,7 @@ export function LoginForm({ next }: { next: string }) {
       <SubmitButton pending={pending}>Sign in</SubmitButton>
       <p className="text-center text-sm text-muted-foreground">
         New here?{" "}
-        <Link href="/signup" className="font-medium text-foreground underline-offset-4 hover:underline">
+        <Link href="/signup" className="font-medium text-primary underline-offset-4 hover:underline">
           Create an account
         </Link>
       </p>
@@ -93,7 +93,7 @@ export function SignupForm() {
       <SubmitButton pending={pending}>Create account</SubmitButton>
       <p className="text-center text-sm text-muted-foreground">
         Already have an account?{" "}
-        <Link href="/login" className="font-medium text-foreground underline-offset-4 hover:underline">
+        <Link href="/login" className="font-medium text-primary underline-offset-4 hover:underline">
           Sign in
         </Link>
       </p>
@@ -144,7 +144,7 @@ export function ForgotPasswordForm() {
       <SubmitButton pending={pending}>Send reset code</SubmitButton>
       <p className="text-center text-sm text-muted-foreground">
         Remembered it?{" "}
-        <Link href="/login" className="font-medium text-foreground underline-offset-4 hover:underline">
+        <Link href="/login" className="font-medium text-primary underline-offset-4 hover:underline">
           Back to sign in
         </Link>
       </p>

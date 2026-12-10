@@ -2,9 +2,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export function AuthHeading({ eyebrow, title, description }: { eyebrow?: string; title: string; description?: React.ReactNode }) {
   return (
-    <div className="mb-8 space-y-2">
-      {eyebrow && <p className="text-xs font-semibold tracking-[0.14em] text-primary uppercase">{eyebrow}</p>}
-      <h1 className="font-display text-4xl tracking-tight">{title}</h1>
+    <div className="mb-8 space-y-1.5">
+      {eyebrow && <p className="text-sm font-medium text-primary">{eyebrow}</p>}
+      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
       {description && <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>}
     </div>
   );

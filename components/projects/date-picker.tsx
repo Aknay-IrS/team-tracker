@@ -6,16 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { fromDayKey, prettyDay, toDayKey } from "./dates";
 
-/** "YYYY-MM-DD" <-> local Date, without timezone drift. */
-export const toDayKey = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-export const fromDayKey = (k: string) => {
-  const [y, m, d] = k.split("-").map(Number);
-  return new Date(y, m - 1, d);
-};
-export const prettyDay = (k: string) =>
-  fromDayKey(k).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+// Re-exported for existing client importers.
+export { fromDayKey, prettyDay, toDayKey };
 
 export function DatePicker({
   value,

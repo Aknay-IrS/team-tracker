@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { CalendarIcon, PauseIcon, PlayIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CalendarDaysIcon, CalendarIcon, CircleDotIcon, PauseIcon, PlayIcon, RepeatIcon, Trash2Icon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -37,8 +37,15 @@ import { COLOR_CLASSES, PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL } fro
 import { deleteTasks, saveTask, setTaskPaused } from "@/app/actions/work";
 import type { Member, TaskView } from "@/lib/data";
 import type { Cadence, Priority, TaskStatus } from "@/lib/db/schema";
+import { PriorityIcon, STATUS_STYLE } from "./badges";
 
 export type ProjectOption = { id: string; name: string; color: string; memberIds: string[] };
+
+const TYPE_OPTIONS = [
+  { value: "once", label: "One-off", icon: CircleDotIcon },
+  { value: "daily", label: "Daily", icon: RepeatIcon },
+  { value: "weekly", label: "Weekly", icon: CalendarDaysIcon },
+] as const;
 
 const PERSONAL = "__personal";
 const DEFAULT_ASSIGNEE = "__me";
@@ -196,178 +203,189 @@ export function TaskDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="sm:max-w-xl">
-        <form onSubmit={submit} className="grid gap-5">
-          <DialogHeader>
-            <DialogTitle className="font-display text-2xl font-normal">{editing ? "Edit task" : "New task"}</DialogTitle>
-            <DialogDescription>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-0 overflow-y-auto p-0 sm:max-w-xl">
+        <form onSubmit={submit} className="grid">
+          <DialogHeader className="gap-1.5 border-b px-6 pt-5 pb-4">
+            <DialogTitle className="font-display text-lg">{editing ? "Edit task" : "New task"}</DialogTitle>
+            <DialogDescription className="text-[13px]">
               {editing ? "Update the details below." : "One-off tasks have a status and due date; daily and weekly tasks are checked off each period."}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid gap-2">
-            <Label htmlFor={`title-${idp}`}>Title</Label>
-            <Input
-              id={`title-${idp}`}
-              value={form.title}
-              onChange={(e) => set("title", e.target.value)}
-              placeholder="What needs doing?"
-              maxLength={300}
-              autoFocus
-              required
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label>Type</Label>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              value={form.cadence}
-              onValueChange={(v) => v && set("cadence", v as Cadence)}
-              className="w-full"
-            >
-              <ToggleGroupItem value="once" className="flex-1">
-                One-off
-              </ToggleGroupItem>
-              <ToggleGroupItem value="daily" className="flex-1">
-                Daily
-              </ToggleGroupItem>
-              <ToggleGroupItem value="weekly" className="flex-1">
-                Weekly
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-5 px-6 py-5">
             <div className="grid gap-2">
-              <Label htmlFor={`project-${idp}`}>Project</Label>
-              <Select value={form.projectId} onValueChange={onProjectChange}>
-                <SelectTrigger id={`project-${idp}`} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={PERSONAL}>Personal (no project)</SelectItem>
-                  {projectOptions.length > 0 && <SelectSeparator />}
-                  {projectOptions.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      <span className={cn("size-2 rounded-full", (COLOR_CLASSES[p.color] ?? COLOR_CLASSES.slate).dot)} />
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label htmlFor={`title-${idp}`}>Title</Label>
+              <Input
+                id={`title-${idp}`}
+                value={form.title}
+                onChange={(e) => set("title", e.target.value)}
+                placeholder="What needs doing?"
+                className="h-10 text-[15px] font-medium md:text-[15px]"
+                maxLength={300}
+                autoFocus
+                required
+              />
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor={`assignee-${idp}`}>Assignee</Label>
-              <Select value={form.assigneeId} onValueChange={(v) => set("assigneeId", v)}>
-                <SelectTrigger id={`assignee-${idp}`} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={DEFAULT_ASSIGNEE}>
-                    {editing ? (task?.assigneeName ? `Keep: ${task.assigneeName}` : "Keep unassigned") : "Me"}
-                  </SelectItem>
-                  {editing && <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>}
-                  <SelectSeparator />
-                  {assignable.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label id={`type-${idp}`}>Type</Label>
+              <ToggleGroup
+                type="single"
+                spacing={1}
+                value={form.cadence}
+                onValueChange={(v) => v && set("cadence", v as Cadence)}
+                aria-labelledby={`type-${idp}`}
+                className="w-full rounded-lg bg-muted p-[3px] ring-1 ring-border ring-inset"
+              >
+                {TYPE_OPTIONS.map((o) => (
+                  <ToggleGroupItem
+                    key={o.value}
+                    value={o.value}
+                    className="h-8 flex-1 gap-1.5 text-muted-foreground hover:bg-background/60 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-xs data-[state=on]:ring-1 data-[state=on]:ring-border"
+                  >
+                    <o.icon className="size-3.5" aria-hidden />
+                    {o.label}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
             </div>
 
-            <div className="grid gap-2">
-              <Label htmlFor={`priority-${idp}`}>Priority</Label>
-              <Select value={form.priority} onValueChange={(v) => set("priority", v as Priority)}>
-                <SelectTrigger id={`priority-${idp}`} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PRIORITIES.map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {PRIORITY_LABEL[p]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {form.cadence === "once" && (
+            <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
               <div className="grid gap-2">
-                <Label htmlFor={`status-${idp}`}>Status</Label>
-                <Select value={form.status} onValueChange={(v) => set("status", v as TaskStatus)}>
-                  <SelectTrigger id={`status-${idp}`} className="w-full">
+                <Label htmlFor={`project-${idp}`}>Project</Label>
+                <Select value={form.projectId} onValueChange={onProjectChange}>
+                  <SelectTrigger id={`project-${idp}`} className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {STATUSES.map((s) => (
-                      <SelectItem key={s} value={s}>
-                        {STATUS_LABEL[s]}
+                    <SelectItem value={PERSONAL}>
+                      <span className="size-2 rounded-[3px] border border-muted-foreground/50" aria-hidden />
+                      Personal (no project)
+                    </SelectItem>
+                    {projectOptions.length > 0 && <SelectSeparator />}
+                    {projectOptions.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        <span className={cn("size-2 rounded-[3px]", (COLOR_CLASSES[p.color] ?? COLOR_CLASSES.slate).dot)} aria-hidden />
+                        {p.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-            )}
 
-            {form.cadence === "once" && (
-              <div className="grid gap-2 sm:col-span-2">
-                <Label>Due date</Label>
-                <div className="flex gap-2">
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className={cn("flex-1 justify-start font-normal", !form.dueDate && "text-muted-foreground")}
-                      >
-                        <CalendarIcon className="size-4" />
-                        {form.dueDate ? format(fromDay(form.dueDate), "EEE, d MMM yyyy") : "No due date"}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="start">
-                      <Calendar
-                        mode="single"
-                        selected={form.dueDate ? fromDay(form.dueDate) : undefined}
-                        onSelect={(d) => set("dueDate", d ? toDay(d) : "")}
-                        autoFocus
-                      />
-                    </PopoverContent>
-                  </Popover>
-                  {form.dueDate && (
-                    <Button type="button" variant="ghost" size="icon" aria-label="Clear due date" onClick={() => set("dueDate", "")}>
-                      <XIcon className="size-4" />
-                    </Button>
-                  )}
-                </div>
+              <div className="grid gap-2">
+                <Label htmlFor={`assignee-${idp}`}>Assignee</Label>
+                <Select value={form.assigneeId} onValueChange={(v) => set("assigneeId", v)}>
+                  <SelectTrigger id={`assignee-${idp}`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={DEFAULT_ASSIGNEE}>
+                      {editing ? (task?.assigneeName ? `Keep: ${task.assigneeName}` : "Keep unassigned") : "Me"}
+                    </SelectItem>
+                    {editing && <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>}
+                    <SelectSeparator />
+                    {assignable.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-            )}
+
+              <div className="grid gap-2">
+                <Label htmlFor={`priority-${idp}`}>Priority</Label>
+                <Select value={form.priority} onValueChange={(v) => set("priority", v as Priority)}>
+                  <SelectTrigger id={`priority-${idp}`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PRIORITIES.map((p) => (
+                      <SelectItem key={p} value={p}>
+                        <PriorityIcon priority={p} className="[&_svg]:size-3.5" />
+                        {PRIORITY_LABEL[p]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {form.cadence === "once" && (
+                <div className="grid gap-2">
+                  <Label htmlFor={`status-${idp}`}>Status</Label>
+                  <Select value={form.status} onValueChange={(v) => set("status", v as TaskStatus)}>
+                    <SelectTrigger id={`status-${idp}`} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STATUSES.map((s) => (
+                        <SelectItem key={s} value={s}>
+                          <span className={cn("size-2 rounded-[3px]", STATUS_STYLE[s].dot)} aria-hidden />
+                          {STATUS_LABEL[s]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              {form.cadence === "once" && (
+                <div className="grid gap-2 sm:col-span-2">
+                  <Label>Due date</Label>
+                  <div className="flex gap-2">
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className={cn("flex-1 justify-start font-normal", !form.dueDate && "text-muted-foreground")}
+                        >
+                          <CalendarIcon className="size-4" />
+                          {form.dueDate ? format(fromDay(form.dueDate), "EEE, d MMM yyyy") : "No due date"}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Calendar
+                          mode="single"
+                          selected={form.dueDate ? fromDay(form.dueDate) : undefined}
+                          onSelect={(d) => set("dueDate", d ? toDay(d) : "")}
+                          autoFocus
+                        />
+                      </PopoverContent>
+                    </Popover>
+                    {form.dueDate && (
+                      <Button type="button" variant="ghost" size="icon" aria-label="Clear due date" onClick={() => set("dueDate", "")}>
+                        <XIcon className="size-4" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor={`notes-${idp}`}>
+                Notes <span className="font-normal text-muted-foreground">(optional)</span>
+              </Label>
+              <Textarea
+                id={`notes-${idp}`}
+                value={form.notes}
+                onChange={(e) => set("notes", e.target.value)}
+                placeholder="Context, links, acceptance criteria…"
+                rows={4}
+                className="min-h-24 resize-y"
+                maxLength={10_000}
+              />
+            </div>
           </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor={`notes-${idp}`}>
-              Notes <span className="font-normal text-muted-foreground">(optional)</span>
-            </Label>
-            <Textarea
-              id={`notes-${idp}`}
-              value={form.notes}
-              onChange={(e) => set("notes", e.target.value)}
-              placeholder="Context, links, acceptance criteria…"
-              rows={4}
-              maxLength={10_000}
-            />
-          </div>
-
-          <DialogFooter className="gap-2 sm:justify-between">
+          <DialogFooter className="gap-2 rounded-b-xl border-t bg-muted/40 px-6 py-3 sm:justify-between">
             <div className="flex gap-2">
               {editing && (
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
-                    <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" disabled={pending}>
+                    <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={pending}>
                       <Trash2Icon className="size-4" /> Delete
                     </Button>
                   </AlertDialogTrigger>

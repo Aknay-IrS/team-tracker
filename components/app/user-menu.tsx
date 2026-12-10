@@ -31,8 +31,8 @@ export function UserMenu({ user }: { user: { name: string; email: string; role: 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
-              <Avatar className="size-8 rounded-lg">
-                <AvatarFallback className="rounded-lg bg-accent text-xs font-semibold text-accent-foreground">
+              <Avatar className="size-8 rounded-md">
+                <AvatarFallback className="rounded-md bg-accent text-xs font-semibold text-accent-foreground">
                   {initials(user.name)}
                 </AvatarFallback>
               </Avatar>
@@ -40,13 +40,25 @@ export function UserMenu({ user }: { user: { name: string; email: string; role: 
                 <span className="truncate font-medium">{user.name}</span>
                 <span className="truncate text-xs text-muted-foreground">{user.email}</span>
               </div>
-              <ChevronsUpDownIcon className="ml-auto size-4 text-muted-foreground" />
+              <ChevronsUpDownIcon className="ml-auto size-4 text-muted-foreground" aria-hidden />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
-            <DropdownMenuLabel className="flex items-center gap-2 font-normal">
-              <span className="truncate text-sm">{user.email}</span>
-              {user.role === "admin" && <ShieldCheckIcon className="size-3.5 shrink-0 text-primary" aria-label="Admin" />}
+          <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-60">
+            <DropdownMenuLabel className="flex items-center gap-2.5 px-2 py-2 font-normal">
+              <Avatar className="size-8 rounded-md">
+                <AvatarFallback className="rounded-md bg-accent text-xs font-semibold text-accent-foreground">
+                  {initials(user.name)}
+                </AvatarFallback>
+              </Avatar>
+              <div className="grid min-w-0 flex-1 leading-tight">
+                <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                  <span className="truncate">{user.name}</span>
+                  {user.role === "admin" && (
+                    <ShieldCheckIcon className="size-3.5 shrink-0 text-primary" aria-label="Admin" role="img" />
+                  )}
+                </span>
+                <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+              </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>

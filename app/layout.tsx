@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
-const geist = Geist({ variable: "--font-geist", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
-const display = Instrument_Serif({ variable: "--font-display", subsets: ["latin"], weight: "400" });
+// Open-source Google Fonts, self-hosted by next/font (no request to Google at runtime).
+const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
+const mono = JetBrains_Mono({ variable: "--font-jetbrains-mono", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Team Tracker", template: "%s · Team Tracker" },
@@ -16,14 +16,14 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fcfcfe" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
     { media: "(prefers-color-scheme: dark)", color: "#121218" },
   ],
 };
 
 // Applies the saved accent before first paint so there is no colour flash.
 // The accent id is whitelisted, so a tampered localStorage value can't inject anything.
-const accentScript = `try{var a=localStorage.getItem("tt-accent");if(/^(indigo|ocean|teal|forest|amber|rose|graphite)$/.test(a||""))document.documentElement.dataset.accent=a}catch(e){}`;
+const accentScript = `try{var a=localStorage.getItem("tt-accent");if(/^(blue|indigo|ocean|teal|forest|amber|rose|graphite)$/.test(a||""))document.documentElement.dataset.accent=a}catch(e){}`;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Per-request CSP nonce from proxy.ts (also makes every route dynamic).
@@ -32,7 +32,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geist.variable} ${geistMono.variable} ${display.variable} h-full antialiased`}
+      className={`${inter.variable} ${mono.variable} h-full antialiased`}
     >
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: accentScript }} />

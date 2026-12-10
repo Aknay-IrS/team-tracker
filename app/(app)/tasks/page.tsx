@@ -128,7 +128,7 @@ async function TasksContent({ searchParams }: { searchParams: Promise<SP> }) {
   const filtering = Boolean(f.q || f.projectIds.length || f.personal || f.status.length || f.priority.length || f.assignee || f.paused);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <TaskFilterBar
         projects={filterProjects}
         members={members.map((m) => ({ id: m.id, name: m.name }))}
@@ -163,25 +163,33 @@ async function TasksContent({ searchParams }: { searchParams: Promise<SP> }) {
 
 function TasksSkeleton() {
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap gap-2">
-        <Skeleton className="h-9 w-64" />
-        <Skeleton className="h-9 w-28" />
-        <Skeleton className="h-9 w-28" />
-        <Skeleton className="h-9 w-28" />
-      </div>
-      <Skeleton className="h-9 w-80" />
-      <div className="divide-y rounded-xl border">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-3 p-4">
-            <Skeleton className="size-5 rounded-full" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-4 w-2/3" />
-              <Skeleton className="h-3 w-1/3" />
-            </div>
-            <Skeleton className="size-7 rounded-full" />
-          </div>
+    <div className="space-y-4">
+      <div className="flex gap-4 border-b pb-2">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-5 w-16" />
         ))}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Skeleton className="h-8 w-64" />
+        <Skeleton className="h-8 w-24" />
+        <Skeleton className="h-8 w-24" />
+        <Skeleton className="h-8 w-24" />
+        <Skeleton className="h-8 w-36" />
+      </div>
+      <div className="overflow-hidden rounded-lg border">
+        <div className="h-9 border-b bg-muted/40" />
+        <div className="divide-y">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="flex h-11 items-center gap-3 px-3">
+              <Skeleton className="size-4 rounded-[4px]" />
+              <Skeleton className="size-[18px] rounded-full" />
+              <Skeleton className="h-3.5 flex-1" style={{ maxWidth: `${40 + ((i * 17) % 35)}%` }} />
+              <Skeleton className="ml-auto hidden h-3.5 w-28 sm:block" />
+              <Skeleton className="hidden h-5 w-16 rounded-[4px] sm:block" />
+              <Skeleton className="size-6 rounded-full" />
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

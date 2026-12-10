@@ -6,6 +6,7 @@ import { CheckIcon, MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const ACCENTS = [
+  { id: "blue", label: "Blue", swatch: "oklch(0.53 0.2 259)" },
   { id: "indigo", label: "Indigo", swatch: "oklch(0.5 0.19 277)" },
   { id: "ocean", label: "Ocean", swatch: "oklch(0.5 0.15 240)" },
   { id: "teal", label: "Teal", swatch: "oklch(0.5 0.11 185)" },
@@ -28,8 +29,8 @@ const useMounted = () => useSyncExternalStore(noopSubscribe, () => true, () => f
 export function useAccent() {
   const accent = useSyncExternalStore(
     subscribeAccent,
-    () => document.documentElement.dataset.accent ?? "indigo",
-    () => "indigo",
+    () => document.documentElement.dataset.accent ?? "blue",
+    () => "blue",
   );
   const setAccent = (id: string) => {
     if (!ACCENTS.some((a) => a.id === id)) return;
@@ -45,7 +46,7 @@ export function useAccent() {
 export function AccentPicker({ className }: { className?: string }) {
   const { accent, setAccent } = useAccent();
   return (
-    <div className={cn("flex flex-wrap gap-2", className)} role="radiogroup" aria-label="Accent colour">
+    <div className={cn("flex flex-wrap items-center gap-2.5", className)} role="radiogroup" aria-label="Accent colour">
       {ACCENTS.map((a) => (
         <button
           key={a.id}
@@ -55,10 +56,15 @@ export function AccentPicker({ className }: { className?: string }) {
           aria-label={a.label}
           title={a.label}
           onClick={() => setAccent(a.id)}
-          className="grid size-8 place-items-center rounded-full ring-offset-2 ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring aria-checked:ring-2 aria-checked:ring-foreground/40"
-          style={{ background: a.swatch }}
+          className={cn(
+            "grid size-6 place-items-center rounded-full ring-offset-2 ring-offset-card transition-[box-shadow,transform] outline-none",
+            "shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)] hover:scale-110 aria-checked:ring-2 aria-checked:hover:scale-100",
+            "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
+          )}
+          // The selected ring takes the swatch's own colour.
+          style={{ background: a.swatch, ["--tw-ring-color" as string]: a.swatch }}
         >
-          {accent === a.id && <CheckIcon className="size-4 text-white" />}
+          {accent === a.id && <CheckIcon className="size-3.5 text-white" strokeWidth={3} aria-hidden />}
         </button>
       ))}
     </div>
@@ -74,7 +80,7 @@ export function ThemeModePicker() {
     { id: "system", label: "System", icon: MonitorIcon },
   ];
   return (
-    <div className="inline-flex rounded-lg border bg-muted/40 p-1" role="radiogroup" aria-label="Theme">
+    <div className="inline-flex gap-0.5 rounded-lg border bg-muted p-0.5" role="radiogroup" aria-label="Theme">
       {modes.map((m) => (
         <button
           key={m.id}
@@ -82,9 +88,13 @@ export function ThemeModePicker() {
           role="radio"
           aria-checked={mounted && theme === m.id}
           onClick={() => setTheme(m.id)}
-          className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-muted-foreground transition aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm"
+          className={cn(
+            "flex h-7 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium text-muted-foreground transition-colors outline-none",
+            "hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+            "aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-xs aria-checked:ring-1 aria-checked:ring-border",
+          )}
         >
-          <m.icon className="size-3.5" />
+          <m.icon className="size-3.5" aria-hidden />
           {m.label}
         </button>
       ))}

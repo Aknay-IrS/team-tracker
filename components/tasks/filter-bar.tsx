@@ -19,6 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { COLOR_CLASSES, PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL } from "@/lib/constants";
+import { PriorityIcon, STATUS_STYLE } from "./badges";
 
 type Counts = { all: number; once: number; daily: number; weekly: number };
 
@@ -98,15 +99,45 @@ export function TaskFilterBar({
         : (members.find((m) => m.id === assignee)?.name ?? "Anyone");
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
+      <div className="flex items-end gap-1 border-b" role="tablist" aria-label="Task type">
+        {TYPES.map((t) => {
+          const selected = type === t.id;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setOne("type", t.id)}
+              className={cn(
+                "relative -mb-px flex h-9 items-center gap-1.5 rounded-t-md border-b-2 border-transparent px-2.5 text-sm font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+                selected && "border-primary text-foreground",
+              )}
+            >
+              {t.label}
+              <span
+                className={cn(
+                  "min-w-5 rounded-[4px] px-1 text-center text-[11px] leading-4 font-medium tabular-nums",
+                  selected ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground",
+                )}
+              >
+                {counts[t.key]}
+              </span>
+            </button>
+          );
+        })}
+        {pending && <Loader2Icon className="mb-2.5 ml-auto size-4 animate-spin text-muted-foreground" aria-label="Updating" />}
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-72">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <div className="relative w-full sm:w-64">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search titles and notes…"
-            className="pl-9"
+            className="h-8 pl-8"
             aria-label="Search tasks"
             maxLength={200}
           />
@@ -118,7 +149,7 @@ export function TaskFilterBar({
             onCheckedChange={() => toggleIn("project", "personal")}
             onSelect={(e) => e.preventDefault()}
           >
-            <span className="size-2 rounded-full border border-muted-foreground/50" /> Personal
+            <span className="size-2 rounded-[3px] border border-muted-foreground/50" /> Personal
           </DropdownMenuCheckboxItem>
           {projects.length > 0 && <DropdownMenuSeparator />}
           {projects.map((p) => (
@@ -128,7 +159,7 @@ export function TaskFilterBar({
               onCheckedChange={() => toggleIn("project", p.id)}
               onSelect={(e) => e.preventDefault()}
             >
-              <span className={cn("size-2 rounded-full", (COLOR_CLASSES[p.color] ?? COLOR_CLASSES.slate).dot)} />
+              <span className={cn("size-2 rounded-[3px]", (COLOR_CLASSES[p.color] ?? COLOR_CLASSES.slate).dot)} />
               <span className="truncate">{p.name}</span>
               {p.archived && <span className="ml-auto text-[10px] text-muted-foreground">archived</span>}
             </DropdownMenuCheckboxItem>
@@ -144,6 +175,7 @@ export function TaskFilterBar({
               onCheckedChange={() => toggleIn("status", s)}
               onSelect={(e) => e.preventDefault()}
             >
+              <span className={cn("size-2 rounded-[3px]", STATUS_STYLE[s].dot)} aria-hidden />
               {STATUS_LABEL[s]}
             </DropdownMenuCheckboxItem>
           ))}
@@ -157,6 +189,7 @@ export function TaskFilterBar({
               onCheckedChange={() => toggleIn("priority", p)}
               onSelect={(e) => e.preventDefault()}
             >
+              <PriorityIcon priority={p} className="[&_svg]:size-3.5" />
               {PRIORITY_LABEL[p]}
             </DropdownMenuCheckboxItem>
           ))}
@@ -164,8 +197,13 @@ export function TaskFilterBar({
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className={cn("gap-1.5", assignee && "border-primary/40 bg-accent/50")}>
-              <span className="text-muted-foreground">Assignee:</span> {assigneeLabel}
+            <Button
+              variant="outline"
+              size="sm"
+              className={cn("gap-1.5 font-normal", assignee && "border-primary/40 bg-accent text-accent-foreground hover:bg-accent")}
+            >
+              <span className={cn("text-muted-foreground", assignee && "text-accent-foreground/70")}>Assignee</span>
+              <span className="font-medium">{assigneeLabel}</span>
               <ChevronDownIcon className="size-3.5 opacity-60" />
             </Button>
           </DropdownMenuTrigger>
@@ -184,17 +222,11 @@ export function TaskFilterBar({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <div className="flex items-center gap-2 rounded-md px-2">
-          <Switch id="show-paused" checked={paused} onCheckedChange={(v) => setOne("paused", v ? "1" : "")} />
-          <Label htmlFor="show-paused" className="text-sm font-normal text-muted-foreground">
-            Show paused
-          </Label>
-        </div>
-
         {active && (
           <Button
             variant="ghost"
             size="sm"
+            className="text-muted-foreground"
             onClick={() => {
               setQ("");
               lastPushedQ.current = "";
@@ -203,34 +235,16 @@ export function TaskFilterBar({
               });
             }}
           >
-            <XIcon /> Clear
+            <XIcon /> Clear filters
           </Button>
         )}
-        {pending && <Loader2Icon className="size-4 animate-spin text-muted-foreground" aria-label="Updating" />}
-      </div>
 
-      <div className="inline-flex rounded-lg border bg-muted/40 p-1" role="tablist" aria-label="Task type">
-        {TYPES.map((t) => {
-          const selected = type === t.id;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => setOne("type", t.id)}
-              className={cn(
-                "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-muted-foreground transition",
-                selected && "bg-background text-foreground shadow-sm",
-              )}
-            >
-              {t.label}
-              <span className={cn("rounded-full px-1.5 text-[11px] tabular-nums", selected ? "bg-accent text-accent-foreground" : "bg-muted")}>
-                {counts[t.key]}
-              </span>
-            </button>
-          );
-        })}
+        <div className="flex items-center gap-2 sm:ml-auto">
+          <Switch id="show-paused" size="sm" checked={paused} onCheckedChange={(v) => setOne("paused", v ? "1" : "")} />
+          <Label htmlFor="show-paused" className="text-xs font-normal text-muted-foreground">
+            Show paused
+          </Label>
+        </div>
       </div>
     </div>
   );
@@ -240,10 +254,14 @@ function FilterMenu({ label, count, children }: { label: string; count: number; 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className={cn("gap-1.5", count > 0 && "border-primary/40 bg-accent/50")}>
+        <Button
+          variant="outline"
+          size="sm"
+          className={cn("gap-1.5 font-normal", count > 0 && "border-primary/40 bg-accent text-accent-foreground hover:bg-accent")}
+        >
           {label}
           {count > 0 && (
-            <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground tabular-nums">
+            <span className="min-w-4 rounded-[4px] bg-primary px-1 text-center text-[11px] leading-4 font-semibold text-primary-foreground tabular-nums">
               {count}
             </span>
           )}

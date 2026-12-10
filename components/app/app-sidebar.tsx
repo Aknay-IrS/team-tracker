@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  CalendarCheck2Icon,
   DownloadIcon,
   FolderKanbanIcon,
   LayoutDashboardIcon,
@@ -26,6 +25,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
+import { LogoMark } from "@/components/brand/logo";
 
 const NAV = {
   main: [
@@ -71,17 +71,16 @@ export function NavGroup({ label, items }: { label?: string; items: keyof typeof
 
 export function AppSidebar({ adminSlot, userSlot }: { adminSlot: React.ReactNode; userSlot: React.ReactNode }) {
   return (
-    <Sidebar collapsible="icon" variant="inset">
-      <SidebarHeader>
+    <Sidebar collapsible="icon" variant="sidebar">
+      <SidebarHeader className="h-14 justify-center border-b border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild>
+            <SidebarMenuButton size="lg" asChild className="h-10 hover:bg-transparent active:bg-transparent [&_svg]:size-7">
               <Link href="/dashboard">
-                <div className="grid aspect-square size-8 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-                  <CalendarCheck2Icon className="size-4" />
-                </div>
+                <LogoMark className="size-7" />
                 <div className="grid flex-1 text-left leading-tight">
-                  <span className="font-display text-lg">Team Tracker</span>
+                  <span className="text-[15px] font-semibold tracking-tight">Team Tracker</span>
+                  <span className="text-[11px] text-muted-foreground">Workspace</span>
                 </div>
               </Link>
             </SidebarMenuButton>
@@ -93,7 +92,7 @@ export function AppSidebar({ adminSlot, userSlot }: { adminSlot: React.ReactNode
         {adminSlot}
         <NavGroup items="account" label="Account" />
       </SidebarContent>
-      <SidebarFooter>{userSlot}</SidebarFooter>
+      <SidebarFooter className="border-t border-sidebar-border">{userSlot}</SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );

@@ -4,11 +4,12 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { AtSignIcon, GlobeIcon, MailCheckIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { updateAppSettings } from "@/app/actions/admin";
 import { cn } from "@/lib/utils";
+import { SettingsFooter } from "@/components/settings/settings-section";
 
 type Mode = "open" | "domain" | "invite";
 
@@ -42,15 +43,15 @@ export function WorkspaceSettingsForm({
   }
 
   return (
-    <Card>
-      <form onSubmit={save} className="contents">
-        <CardHeader>
-          <CardTitle>Access</CardTitle>
+    <Card className="gap-0 py-0">
+      <form onSubmit={save} aria-label="Workspace access" className="contents">
+        <CardHeader className="pt-6">
+          <CardTitle className="text-[15px] font-semibold">Access</CardTitle>
           <CardDescription>The first account is always an admin. These rules apply to everyone after that.</CardDescription>
         </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <Field>
+        <CardContent className="py-6">
+          <FieldGroup className="gap-6">
+            <Field className="gap-2">
               <FieldLabel htmlFor="team-name">Team name</FieldLabel>
               <Input
                 id="team-name"
@@ -59,12 +60,12 @@ export function WorkspaceSettingsForm({
                 maxLength={60}
                 placeholder="Acme Engineering"
               />
-              <FieldDescription>Shown to teammates around the app.</FieldDescription>
+              <FieldDescription className="text-xs">Shown to teammates around the app.</FieldDescription>
             </Field>
 
             <FieldSet>
               <FieldLegend variant="label">Who can sign up</FieldLegend>
-              <div role="radiogroup" aria-label="Who can sign up" className="grid gap-3 sm:grid-cols-3">
+              <div role="radiogroup" aria-label="Who can sign up" className="grid gap-2.5 sm:grid-cols-3">
                 {MODES.map((m) => (
                   <button
                     key={m.id}
@@ -73,12 +74,12 @@ export function WorkspaceSettingsForm({
                     aria-checked={mode === m.id}
                     onClick={() => setMode(m.id)}
                     className={cn(
-                      "flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition outline-none",
-                      "hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50",
-                      mode === m.id && "border-primary/50 bg-primary/5 ring-1 ring-primary/30 hover:bg-primary/5",
+                      "flex flex-col items-start gap-1.5 rounded-lg border bg-card p-3.5 text-left transition-colors outline-none",
+                      "hover:border-foreground/20 hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                      mode === m.id && "border-primary bg-primary/5 ring-1 ring-primary hover:border-primary hover:bg-primary/5",
                     )}
                   >
-                    <m.icon className={cn("size-5 text-muted-foreground", mode === m.id && "text-primary")} />
+                    <m.icon className={cn("mb-1 size-4 text-muted-foreground", mode === m.id && "text-primary")} aria-hidden />
                     <span className="text-sm font-medium">{m.title}</span>
                     <span className="text-xs leading-snug text-muted-foreground">{m.description}</span>
                   </button>
@@ -87,7 +88,7 @@ export function WorkspaceSettingsForm({
             </FieldSet>
 
             {mode === "domain" && (
-              <Field>
+              <Field className="gap-2">
                 <FieldLabel htmlFor="allowed-domain">Allowed domain</FieldLabel>
                 <div className="relative">
                   <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground">
@@ -104,16 +105,17 @@ export function WorkspaceSettingsForm({
                     required
                   />
                 </div>
-                <FieldDescription>Existing accounts on other domains keep their access.</FieldDescription>
+                <FieldDescription className="text-xs">Existing accounts on other domains keep their access.</FieldDescription>
               </Field>
             )}
             {error && <FieldError>{error}</FieldError>}
           </FieldGroup>
         </CardContent>
-        <CardFooter className="justify-end gap-2 border-t pt-6">
+        <SettingsFooter hint={dirty ? "You have unsaved changes." : "Changes apply to new sign-ups straight away."}>
           <Button
             type="button"
             variant="ghost"
+            size="sm"
             disabled={!dirty || pending}
             onClick={() => {
               setMode(initial.signupMode);
@@ -124,10 +126,10 @@ export function WorkspaceSettingsForm({
           >
             Reset
           </Button>
-          <Button type="submit" disabled={!dirty || pending}>
+          <Button type="submit" size="sm" disabled={!dirty || pending}>
             {pending ? "Saving…" : "Save changes"}
           </Button>
-        </CardFooter>
+        </SettingsFooter>
       </form>
     </Card>
   );

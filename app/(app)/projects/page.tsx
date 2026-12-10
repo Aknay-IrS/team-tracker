@@ -1,21 +1,21 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArchiveIcon, CalendarClockIcon, FolderKanbanIcon, PlusIcon } from "lucide-react";
+import { ArchiveIcon, FolderKanbanIcon, PlusIcon } from "lucide-react";
 import { PageHeader, EmptyState } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ProjectDialog } from "@/components/projects/project-dialog";
+import { prettyDay } from "@/components/projects/dates";
 import {
-  ColorDot,
   MemberStack,
+  ProjectMark,
   ProjectStatusBadge,
   TONE_CLASS,
   deadlineLabel,
 } from "@/components/projects/project-bits";
 import { requireUser } from "@/lib/auth";
 import { listMembers, listProjects } from "@/lib/data";
-import { COLOR_CLASSES } from "@/lib/constants";
 import { currentPeriods } from "@/lib/periods";
 import { cn } from "@/lib/utils";
 
@@ -90,73 +90,124 @@ async function ProjectGrid({ searchParams }: { searchParams: SP }) {
   }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {projects.map((p) => {
-        const pct = p.taskCount ? Math.round((p.doneCount / p.taskCount) * 100) : 0;
-        const deadline = deadlineLabel(p.targetDate, today, p.status);
-        const color = COLOR_CLASSES[p.color] ?? COLOR_CLASSES.slate;
-        return (
-          <Link
-            key={p.id}
-            href={`/projects/${p.id}`}
-            prefetch={true}
-            className={cn(
-              "group relative flex flex-col overflow-hidden rounded-xl border bg-card p-5 transition",
-              "hover:-translate-y-0.5 hover:border-foreground/15 hover:shadow-lg hover:shadow-black/[0.03] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-              p.status === "archived" && "opacity-70",
-            )}
-          >
-            <span className={cn("absolute inset-x-0 top-0 h-1", color.bar)} aria-hidden />
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", color.soft)}>
-                  <ColorDot color={p.color} className="size-3" />
-                </span>
-                <h2 className="truncate text-base font-semibold tracking-tight">{p.name}</h2>
-              </div>
-              <ProjectStatusBadge status={p.status} />
-            </div>
+    <div className="overflow-hidden rounded-lg border bg-card">
+      <div
+        aria-hidden
+        className={cn(
+          ROW_GRID,
+          "hidden gap-x-6 border-b bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground lg:grid",
+        )}
+      >
+        <span>Project</span>
+        <span>Status</span>
+        <span>Progress</span>
+        <span>Members</span>
+        <span className="text-right">Target date</span>
+      </div>
+      <ul className="divide-y">
+        {projects.map((p) => {
+          const pct = p.taskCount ? Math.round((p.doneCount / p.taskCount) * 100) : 0;
+          const deadline = deadlineLabel(p.targetDate, today, p.status);
+          return (
+            <li key={p.id}>
+              <Link
+                href={`/projects/${p.id}`}
+                prefetch={true}
+                className={cn(
+                  ROW_GRID,
+                  "group grid gap-x-6 gap-y-3 px-4 py-3.5 transition-colors hover:bg-muted/50",
+                  "focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
+                  p.status === "archived" && "text-muted-foreground",
+                )}
+              >
+                {/* Name + description */}
+                <div className="flex min-w-0 items-start gap-3">
+                  <ProjectMark color={p.color} className="mt-1" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <h2 className="truncate text-sm font-semibold group-hover:text-primary">{p.name}</h2>
+                      <ProjectStatusBadge status={p.status} className="lg:hidden" />
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {p.description || "No description"}
+                    </p>
+                  </div>
+                </div>
 
-            <p className="mt-3 line-clamp-2 min-h-10 text-sm text-muted-foreground">
-              {p.description || <span className="italic opacity-70">No description</span>}
-            </p>
+                {/* Status (desktop column) */}
+                <div className="hidden items-center lg:flex">
+                  <ProjectStatusBadge status={p.status} />
+                </div>
 
-            <div className="mt-5 space-y-2">
-              <div className="flex items-baseline justify-between text-xs">
-                <span className="text-muted-foreground">
-                  {p.doneCount} of {p.taskCount} task{p.taskCount === 1 ? "" : "s"} done
-                </span>
-                <span className="font-medium tabular-nums">{pct}%</span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-                <div className={cn("h-full rounded-full transition-all", color.bar)} style={{ width: `${pct}%` }} />
-              </div>
-            </div>
+                {/* Progress */}
+                <div className="flex items-center gap-3">
+                  <div
+                    className="h-1 flex-1 overflow-hidden rounded-full bg-foreground/[0.07]"
+                    role="progressbar"
+                    aria-label={`${p.name} progress`}
+                    aria-valuenow={pct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuetext={`${p.doneCount} of ${p.taskCount} tasks done`}
+                  >
+                    <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+                  </div>
+                  <span className="w-16 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                    {p.taskCount ? (
+                      <>
+                        <span className="font-medium text-foreground">{pct}%</span> · {p.doneCount}/{p.taskCount}
+                      </>
+                    ) : (
+                      "No tasks"
+                    )}
+                  </span>
+                </div>
 
-            <div className="mt-5 flex items-center justify-between border-t pt-4">
-              <MemberStack members={p.memberIds.map((id) => byId.get(id)).filter((m) => m !== undefined)} />
-              {deadline ? (
-                <span className={cn("flex items-center gap-1.5 text-xs", TONE_CLASS[deadline.tone])}>
-                  <CalendarClockIcon className="size-3.5" />
-                  {deadline.text}
-                </span>
-              ) : (
-                <span className="text-xs text-muted-foreground">No target date</span>
-              )}
-            </div>
-          </Link>
-        );
-      })}
+                {/* Members + target date: one row on mobile, two columns on desktop */}
+                <div className="flex items-center justify-between gap-3 lg:contents">
+                  <div className="flex items-center">
+                    <MemberStack members={p.memberIds.map((id) => byId.get(id)).filter((m) => m !== undefined)} />
+                  </div>
+                  <div className="flex flex-col items-end justify-center text-right text-xs leading-tight">
+                    {p.targetDate ? (
+                      <>
+                        <span className="text-foreground tabular-nums">{prettyDay(p.targetDate)}</span>
+                        {deadline && deadline.tone !== "muted" && (
+                          <span className={cn("mt-0.5", TONE_CLASS[deadline.tone])}>{deadline.text}</span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">—<span className="sr-only">No target date</span></span>
+                    )}
+                  </div>
+                </div>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
 
+const ROW_GRID = "lg:grid-cols-[minmax(0,1fr)_96px_180px_112px_120px] lg:items-center";
+
 function GridSkeleton() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {Array.from({ length: 6 }).map((_, i) => (
-        <Skeleton key={i} className="h-56 rounded-xl" />
-      ))}
+    <div className="overflow-hidden rounded-lg border bg-card">
+      <div className="h-9 border-b bg-muted/40" />
+      <div className="divide-y">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-4 px-4 py-4">
+            <Skeleton className="size-3 rounded-[3px]" />
+            <div className="flex-1 space-y-1.5">
+              <Skeleton className="h-3.5 w-48" />
+              <Skeleton className="h-3 w-72 max-w-full" />
+            </div>
+            <Skeleton className="hidden h-1 w-48 lg:block" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

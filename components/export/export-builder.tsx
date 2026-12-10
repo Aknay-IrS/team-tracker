@@ -88,6 +88,7 @@ export function ExportBuilder({
   }, [format, allProjects, selected, personal, cadence, status, assignee, from, to, dataset]);
 
   const meta = EXPORT_FORMATS.find((f) => f.id === format)!;
+  const SummaryIcon = FORMAT_ICON[format];
   const scopeSummary = allProjects
     ? `All projects${personal ? " + personal tasks" : ""}`
     : [`${selected.size} project${selected.size === 1 ? "" : "s"}`, personal && "personal tasks"].filter(Boolean).join(" + ");
@@ -102,11 +103,11 @@ export function ExportBuilder({
   }
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
-      <div className="space-y-8">
+    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] xl:gap-12">
+      <div className="divide-y">
         {/* Format */}
         <Section step={1} title="Format" description="Pick how you want the data shaped.">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" role="radiogroup" aria-label="Export format">
+          <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3" role="radiogroup" aria-label="Export format">
             {EXPORT_FORMATS.map((f) => {
               const Icon = FORMAT_ICON[f.id];
               const active = f.id === format;
@@ -118,34 +119,34 @@ export function ExportBuilder({
                   aria-checked={active}
                   onClick={() => setFormat(f.id)}
                   className={cn(
-                    "relative flex items-start gap-3 rounded-xl border bg-card p-4 text-left transition",
-                    "hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                    active && "border-primary/50 bg-accent/40 ring-1 ring-primary/30",
+                    "relative flex items-start gap-3 rounded-lg border bg-card p-3.5 pr-9 text-left transition-colors",
+                    "hover:border-foreground/20 hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none",
+                    active && "border-primary bg-primary/5 ring-1 ring-primary hover:border-primary hover:bg-primary/5",
                   )}
                 >
                   <span
                     className={cn(
-                      "grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground",
-                      active && "bg-primary text-primary-foreground",
+                      "grid size-8 shrink-0 place-items-center rounded-md border bg-background text-muted-foreground",
+                      active && "border-transparent bg-primary text-primary-foreground",
                     )}
                   >
-                    <Icon className="size-4" />
+                    <Icon className="size-4" aria-hidden />
                   </span>
                   <span className="min-w-0">
                     <span className="flex items-center gap-2 text-sm font-medium">
                       {f.label}
-                      <span className="font-mono text-[10px] text-muted-foreground uppercase">.{f.ext}</span>
+                      <span className="rounded bg-muted px-1 py-px font-mono text-[10px] leading-4 text-muted-foreground">.{f.ext}</span>
                     </span>
                     <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{f.description}</span>
                   </span>
-                  {active && <CheckIcon className="absolute top-3 right-3 size-4 text-primary" />}
+                  {active && <CheckIcon className="absolute top-3.5 right-3.5 size-4 text-primary" aria-hidden />}
                 </button>
               );
             })}
           </div>
           {format === "csv" && (
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Label className="text-sm text-muted-foreground">CSV contains</Label>
+              <Label className="text-[13px] font-medium">CSV contains</Label>
               <ToggleGroup
                 type="single"
                 variant="outline"
@@ -173,7 +174,7 @@ export function ExportBuilder({
               </label>
             </div>
             {!allProjects && (
-              <Command className="rounded-xl border">
+              <Command className="rounded-lg border">
                 <CommandInput placeholder="Search projects…" />
                 <CommandList className="max-h-64">
                   <CommandEmpty>No projects found.</CommandEmpty>
@@ -209,7 +210,7 @@ export function ExportBuilder({
               onChange={setStatus}
             />
             <div className="space-y-2">
-              <Label className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Assignee</Label>
+              <Label className="text-[13px] font-medium">Assignee</Label>
               <ToggleGroup
                 type="single"
                 variant="outline"
@@ -236,7 +237,9 @@ export function ExportBuilder({
                   key={p.label}
                   type="button"
                   size="sm"
-                  variant={from === p.from && to === today ? "secondary" : "outline"}
+                  variant="outline"
+                  aria-pressed={from === p.from && to === today}
+                  className="aria-pressed:border-primary aria-pressed:bg-primary/5 aria-pressed:text-primary"
                   onClick={() => {
                     setFrom(p.from);
                     setTo(today);
@@ -248,11 +251,11 @@ export function ExportBuilder({
             </div>
             <div className="grid max-w-md gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">From</Label>
+                <Label className="text-[13px] font-medium">From</Label>
                 <DatePicker value={from} onChange={setFrom} />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">To</Label>
+                <Label className="text-[13px] font-medium">To</Label>
                 <DatePicker value={to} onChange={setTo} />
               </div>
             </div>
@@ -262,32 +265,39 @@ export function ExportBuilder({
       </div>
 
       {/* Summary */}
-      <aside className="lg:sticky lg:top-20 lg:self-start">
-        <div className="space-y-5 rounded-2xl border bg-card p-6">
-          <div>
-            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Your export</p>
-            <p className="mt-1 font-display text-2xl">{meta.label} file</p>
+      <aside className="lg:sticky lg:top-20 lg:self-start" aria-label="Export summary">
+        <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+          <div className="flex items-center gap-3 border-b px-5 py-4">
+            <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
+              <SummaryIcon className="size-4" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">Your export</p>
+              <p className="truncate text-[15px] font-semibold">{meta.label} file</p>
+            </div>
           </div>
-          <dl className="space-y-2.5 text-sm">
-            <Row label="Scope" value={scopeSummary || "Nothing selected"} />
-            <Row label="Types" value={cadence.length ? cadence.map((c) => CADENCE_LABEL[c as keyof typeof CADENCE_LABEL]).join(", ") : "All"} />
-            <Row label="Status" value={status.length ? status.map((s) => STATUS_LABEL[s as keyof typeof STATUS_LABEL]).join(", ") : "All"} />
-            <Row label="Assignee" value={assignee === "me" ? "Only me" : "Anyone"} />
-            <Row label="Window" value={from && to ? `${from} → ${to}` : "Last 30 days"} />
-            {format === "csv" && <Row label="Contains" value={dataset === "tasks" ? "Tasks" : "Check-in history"} />}
-          </dl>
-          {nothingSelected || badRange ? (
-            <Button className="w-full" size="lg" disabled>
-              <DownloadIcon /> Download
-            </Button>
-          ) : (
-            <Button className="w-full" size="lg" asChild>
-              <a href={href} download>
-                <DownloadIcon /> Download .{meta.ext}
-              </a>
-            </Button>
-          )}
-          <p className="text-xs leading-relaxed text-muted-foreground">
+          <div className="space-y-4 px-5 py-4">
+            <dl className="divide-y text-[13px]">
+              <Row label="Scope" value={scopeSummary || "Nothing selected"} />
+              <Row label="Types" value={cadence.length ? cadence.map((c) => CADENCE_LABEL[c as keyof typeof CADENCE_LABEL]).join(", ") : "All"} />
+              <Row label="Status" value={status.length ? status.map((s) => STATUS_LABEL[s as keyof typeof STATUS_LABEL]).join(", ") : "All"} />
+              <Row label="Assignee" value={assignee === "me" ? "Only me" : "Anyone"} />
+              <Row label="Window" value={from && to ? `${from} → ${to}` : "Last 30 days"} />
+              {format === "csv" && <Row label="Contains" value={dataset === "tasks" ? "Tasks" : "Check-in history"} />}
+            </dl>
+            {nothingSelected || badRange ? (
+              <Button className="w-full" disabled>
+                <DownloadIcon /> Download
+              </Button>
+            ) : (
+              <Button className="w-full" asChild>
+                <a href={href} download>
+                  <DownloadIcon /> Download .{meta.ext}
+                </a>
+              </Button>
+            )}
+          </div>
+          <p className="border-t bg-muted/40 px-5 py-3.5 text-xs leading-relaxed text-muted-foreground">
             Files are generated on demand from your encrypted data and contain only what you have access to. Treat
             downloads as sensitive: they are stored unencrypted on your device.
           </p>
@@ -309,13 +319,18 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="space-y-4">
+    <section aria-labelledby={`export-step-${step}`} className="space-y-4 py-7 first:pt-0 last:pb-0">
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
+        <span
+          className="mt-px grid size-6 shrink-0 place-items-center rounded-full border bg-background text-xs font-semibold text-muted-foreground tabular-nums"
+          aria-hidden
+        >
           {step}
         </span>
-        <div>
-          <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+        <div className="space-y-0.5">
+          <h2 id={`export-step-${step}`} className="text-[15px] font-semibold tracking-tight">
+            {title}
+          </h2>
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>
       </div>
@@ -337,7 +352,7 @@ function ChipGroup({
 }) {
   return (
     <div className="space-y-2">
-      <Label className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</Label>
+      <Label className="text-[13px] font-medium">{label}</Label>
       <ToggleGroup type="multiple" variant="outline" value={value} onValueChange={onChange} className="flex-wrap">
         {options.map((o) => (
           <ToggleGroupItem key={o.value} value={o.value} className="px-3">
@@ -351,9 +366,9 @@ function ChipGroup({
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-4">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="text-right font-medium">{value}</dd>
+    <div className="flex justify-between gap-4 py-2 first:pt-0">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="text-right font-medium tabular-nums">{value}</dd>
     </div>
   );
 }

@@ -47,13 +47,13 @@ async function Builder({ searchParams }: { searchParams: PageProps<"/export">["s
 
 function BuilderSkeleton() {
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
+    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] xl:gap-12">
       <div className="space-y-6">
         <Skeleton className="h-64 rounded-xl" />
         <Skeleton className="h-40 rounded-xl" />
         <Skeleton className="h-32 rounded-xl" />
       </div>
-      <Skeleton className="h-96 rounded-2xl" />
+      <Skeleton className="h-96 rounded-xl" />
     </div>
   );
 }

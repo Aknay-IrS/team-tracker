@@ -10,11 +10,11 @@ export const metadata: Metadata = { title: "Verify your email" };
 export default function VerifyPage(props: PageProps<"/verify">) {
   return (
     <>
-      <div className="mb-8 space-y-3">
-        <span className="grid size-11 place-items-center rounded-xl bg-accent text-accent-foreground">
+      <div className="mb-8 space-y-1.5">
+        <span className="mb-5 grid size-10 place-items-center rounded-lg border bg-background text-primary shadow-xs">
           <MailCheckIcon className="size-5" />
         </span>
-        <h1 className="font-display text-4xl tracking-tight">Check your inbox</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Check your inbox</h1>
         <Suspense fallback={<p className="text-sm text-muted-foreground">We sent you a 6-digit code.</p>}>
           <SentTo searchParams={props.searchParams} />
         </Suspense>
@@ -24,7 +24,7 @@ export default function VerifyPage(props: PageProps<"/verify">) {
       </Suspense>
       <p className="mt-8 text-center text-sm text-muted-foreground">
         Wrong address?{" "}
-        <Link href="/signup" className="font-medium text-foreground underline-offset-4 hover:underline">
+        <Link href="/signup" className="font-medium text-primary underline-offset-4 hover:underline">
           Start again
         </Link>
       </p>
@@ -54,9 +54,9 @@ async function VerifyLoader({ searchParams }: { searchParams: SP }) {
   const email = firstParam((await searchParams).email, 254);
   if (!email) {
     return (
-      <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+      <p className="rounded-lg border border-dashed bg-muted/40 p-4 text-sm text-muted-foreground">
         This link is missing an email address. Open the link from your email, or{" "}
-        <Link href="/login" className="font-medium text-foreground underline-offset-4 hover:underline">
+        <Link href="/login" className="font-medium text-primary underline-offset-4 hover:underline">
           sign in
         </Link>{" "}
         to get a new code.

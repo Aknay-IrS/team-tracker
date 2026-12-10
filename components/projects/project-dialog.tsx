@@ -37,6 +37,7 @@ import type { Member, ProjectView } from "@/lib/data";
 import type { ProjectStatus } from "@/lib/db/schema";
 import { cn } from "@/lib/utils";
 import { DatePicker } from "./date-picker";
+import { initialsOf } from "./project-bits";
 
 type Props = {
   members: Member[];
@@ -122,128 +123,143 @@ export function ProjectDialog({ members, project, currentUserId, children }: Pro
       }}
     >
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
-        <form onSubmit={submit} className="space-y-5">
-          <DialogHeader>
-            <DialogTitle className="font-display text-2xl font-normal">{editing ? "Edit project" : "New project"}</DialogTitle>
-            <DialogDescription>
+      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
+        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+          <DialogHeader className="gap-1 border-b px-6 pt-5 pb-4">
+            <DialogTitle className="text-lg font-semibold tracking-tight">
+              {editing ? "Edit project" : "New project"}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
               Names and descriptions are encrypted before they are stored.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-2">
-            <Label htmlFor="p-name">Name</Label>
-            <Input
-              id="p-name"
-              value={form.name}
-              onChange={(e) => set("name", e.target.value)}
-              placeholder="Website relaunch"
-              maxLength={120}
-              required
-              autoFocus
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="p-desc">Description</Label>
-            <Textarea
-              id="p-desc"
-              value={form.description}
-              onChange={(e) => set("description", e.target.value)}
-              placeholder="What is this project about?"
-              maxLength={5000}
-              rows={3}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label>Colour</Label>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Project colour">
-              {PROJECT_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  role="radio"
-                  aria-checked={form.color === c}
-                  aria-label={c}
-                  title={c}
-                  onClick={() => set("color", c)}
-                  className={cn(
-                    "grid size-7 place-items-center rounded-full ring-offset-2 ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring",
-                    COLOR_CLASSES[c].dot,
-                    form.color === c && "ring-2 ring-foreground/40",
-                  )}
-                >
-                  {form.color === c && <CheckIcon className="size-3.5 text-white" />}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
             <div className="space-y-2">
-              <Label>Start date</Label>
-              <DatePicker value={form.startDate} onChange={(v) => set("startDate", v)} placeholder="Not set" />
+              <Label htmlFor="p-name">Name</Label>
+              <Input
+                id="p-name"
+                value={form.name}
+                onChange={(e) => set("name", e.target.value)}
+                placeholder="Website relaunch"
+                maxLength={120}
+                required
+                autoFocus
+              />
             </div>
+
             <div className="space-y-2">
-              <Label>Target date</Label>
-              <DatePicker value={form.targetDate} onChange={(v) => set("targetDate", v)} placeholder="Not set" />
+              <Label htmlFor="p-desc">Description</Label>
+              <Textarea
+                id="p-desc"
+                value={form.description}
+                onChange={(e) => set("description", e.target.value)}
+                placeholder="What is this project about?"
+                maxLength={5000}
+                rows={3}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Colour</Label>
+              <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Project colour">
+                {PROJECT_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.color === c}
+                    aria-label={c}
+                    title={c}
+                    onClick={() => set("color", c)}
+                    className={cn(
+                      "grid size-6 place-items-center rounded-full ring-offset-2 ring-offset-popover transition-shadow outline-none hover:ring-2 hover:ring-foreground/15 focus-visible:ring-2 focus-visible:ring-ring",
+                      COLOR_CLASSES[c].dot,
+                      form.color === c && "ring-2 ring-foreground/60 hover:ring-foreground/60",
+                    )}
+                  >
+                    {form.color === c && <CheckIcon className="size-3.5 text-white" strokeWidth={3} aria-hidden />}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label>Start date</Label>
+                <DatePicker value={form.startDate} onChange={(v) => set("startDate", v)} placeholder="Not set" />
+              </div>
+              <div className="space-y-2">
+                <Label>Target date</Label>
+                <DatePicker value={form.targetDate} onChange={(v) => set("targetDate", v)} placeholder="Not set" />
+              </div>
+            </div>
+
+            {editing && (
+              <div className="space-y-2">
+                <Label>Status</Label>
+                <Select value={form.status} onValueChange={(v) => set("status", v as ProjectStatus)}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(PROJECT_STATUS_LABEL).map(([k, label]) => (
+                      <SelectItem key={k} value={k}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between">
+                <Label>Members</Label>
+                <span className="text-xs text-muted-foreground tabular-nums">{form.memberIds.size} selected</span>
+              </div>
+              <Command className="rounded-md border">
+                <CommandInput placeholder="Search people…" />
+                <CommandList className="max-h-52">
+                  <CommandEmpty>No one found.</CommandEmpty>
+                  <CommandGroup>
+                    {members.map((m) => {
+                      const checked = form.memberIds.has(m.id) || m.id === ownerId;
+                      return (
+                        <CommandItem
+                          key={m.id}
+                          value={`${m.name} ${m.email}`}
+                          onSelect={() => toggleMember(m.id)}
+                          disabled={m.id === ownerId}
+                          aria-checked={checked}
+                          className="gap-3 py-1.5 data-[disabled=true]:opacity-100"
+                        >
+                          <Checkbox checked={checked} aria-hidden tabIndex={-1} className="pointer-events-none" />
+                          <span
+                            aria-hidden
+                            className="grid size-6 shrink-0 place-items-center rounded-full bg-accent text-[10px] font-semibold text-accent-foreground"
+                          >
+                            {initialsOf(m.name)}
+                          </span>
+                          <div className="min-w-0 flex-1 leading-tight">
+                            <div className="truncate text-sm">{m.name}</div>
+                            <div className="truncate text-xs text-muted-foreground">{m.email}</div>
+                          </div>
+                          {m.id === ownerId && (
+                            <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                              Owner
+                            </span>
+                          )}
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
             </div>
           </div>
 
-          {editing && (
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <Select value={form.status} onValueChange={(v) => set("status", v as ProjectStatus)}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(PROJECT_STATUS_LABEL).map(([k, label]) => (
-                    <SelectItem key={k} value={k}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <div className="flex items-baseline justify-between">
-              <Label>Members</Label>
-              <span className="text-xs text-muted-foreground">{form.memberIds.size} selected</span>
-            </div>
-            <Command className="rounded-lg border">
-              <CommandInput placeholder="Search people…" />
-              <CommandList className="max-h-48">
-                <CommandEmpty>No one found.</CommandEmpty>
-                <CommandGroup>
-                  {members.map((m) => {
-                    const checked = form.memberIds.has(m.id) || m.id === ownerId;
-                    return (
-                      <CommandItem
-                        key={m.id}
-                        value={`${m.name} ${m.email}`}
-                        onSelect={() => toggleMember(m.id)}
-                        disabled={m.id === ownerId}
-                        className="gap-3"
-                      >
-                        <Checkbox checked={checked} aria-hidden tabIndex={-1} className="pointer-events-none" />
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm">{m.name}</div>
-                          <div className="truncate text-xs text-muted-foreground">{m.email}</div>
-                        </div>
-                        {m.id === ownerId && <span className="text-xs text-muted-foreground">Owner</span>}
-                      </CommandItem>
-                    );
-                  })}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-          </div>
-
-          <DialogFooter className="gap-2 sm:justify-between">
+          <DialogFooter className="gap-2 border-t bg-muted/40 px-6 py-3 sm:justify-between">
             {editing && project?.canManage ? (
               <AlertDialog>
                 <AlertDialogTrigger asChild>

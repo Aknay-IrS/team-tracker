@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { AppearanceCard } from "@/components/settings/appearance-card";
 import { SecurityCard } from "@/components/settings/security-card";
+import { SettingsSection } from "@/components/settings/settings-section";
 import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -13,13 +14,20 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" description="Your profile, how the app looks, and how you sign in." />
-      <div className="mx-auto max-w-3xl space-y-6">
-        <Suspense fallback={<Skeleton className="h-72 rounded-xl" />}>
-          <Profile />
-        </Suspense>
+      {/* Left-aligned with the page title; never centred, so the edges line up on wide screens. */}
+      <div className="max-w-5xl">
+        <SettingsSection title="Profile" description="How you appear to your team, and the time zone your days and weeks follow.">
+          <Suspense fallback={<Skeleton className="h-[26rem] rounded-xl" />}>
+            <Profile />
+          </Suspense>
+        </SettingsSection>
         {/* Appearance is purely client-side, so it renders in the static shell. */}
-        <AppearanceCard />
-        <SecurityCard />
+        <SettingsSection title="Appearance" description="Theme and accent colour. Saved on this device only.">
+          <AppearanceCard />
+        </SettingsSection>
+        <SettingsSection title="Security" description="Your password and the devices you're signed in on.">
+          <SecurityCard />
+        </SettingsSection>
       </div>
     </>
   );
