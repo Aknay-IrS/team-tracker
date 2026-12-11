@@ -12,6 +12,7 @@ import {
   boolean,
   doublePrecision,
   customType,
+  jsonb,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
@@ -412,6 +413,106 @@ export const appSettings = pgTable("app_settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/* ─── Import from other tools ──────────────────────────────────────────────── */
+
+/**
+ * One import (Jira, Tuleap, CSV/Excel). `config` holds the source settings incl.
+ * secrets (encrypted, context "import_run:<id>:config"; secrets are blanked when
+ * the run ends). `mapping` is the admin's ImportMapping (encrypted).
+ */
+export const importRuns = pgTable(
+  "import_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    sourceKind: text("source_kind").notNull(),
+    /** Identity of the source system (e.g. "jira_cloud:https://acme.atlassian.net"), for de-duplication across runs. */
+    sourceIdent: text("source_ident").notNull(),
+    /** draft | mapping | running | paused | done | failed | undone */
+    status: text("status").notNull().default("draft"),
+    config: text("config").notNull(), // encrypted JSON
+    mapping: text("mapping"), // encrypted JSON
+    /** Selected source project ids, in import order. */
+    projectIds: jsonb("project_ids").$type<string[]>().notNull().default([]),
+    progress: jsonb("progress").$type<Record<string, unknown>>().notNull().default({}),
+    error: text("error"),
+    /** Only one step runs at a time: a step holds the lease until it finishes (or it expires). */
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("import_runs_created_idx").on(t.createdAt)],
+);
+
+/** What an import created (or skipped as already imported). Unique per source system + entity + source id. */
+export const importItems = pgTable(
+  "import_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => importRuns.id, { onDelete: "cascade" }),
+    sourceIdent: text("source_ident").notNull(),
+    /** task | goal | cycle | label | project | comment | attachment | checklist | member */
+    entity: text("entity").notNull(),
+    sourceId: text("source_id").notNull(),
+    sourceKey: text("source_key"),
+    targetId: text("target_id").notNull(),
+    /** Our project the row belongs to, when there is one. */
+    projectId: uuid("project_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("import_items_source_uq").on(t.sourceIdent, t.entity, t.sourceId),
+    index("import_items_run_idx").on(t.runId, t.entity),
+    index("import_items_key_idx").on(t.sourceIdent, t.entity, t.sourceKey),
+  ],
+);
+
+/** Sub-tasks waiting for their parent, and links waiting for both ends (encrypted JSON). */
+export const importPending = pgTable(
+  "import_pending",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => importRuns.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(), // subtask | link
+    data: text("data").notNull(), // encrypted JSON, context "import_pending:<id>:data"
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("import_pending_run_idx").on(t.runId, t.kind)],
+);
+
+/** An uploaded CSV / Excel file, stored as parsed rows in encrypted chunks until its import ends. */
+export const importFiles = pgTable("import_files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  createdById: uuid("created_by_id").references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(), // encrypted
+  headers: text("headers").notNull(), // encrypted JSON string[]
+  totalRows: integer("total_rows").notNull(),
+  /** uploading | ready */
+  status: text("status").notNull().default("uploading"),
+  /** Cached row index for the adapter (encrypted JSON). */
+  meta: text("meta"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const importFileChunks = pgTable(
+  "import_file_chunks",
+  {
+    fileId: uuid("file_id")
+      .notNull()
+      .references(() => importFiles.id, { onDelete: "cascade" }),
+    idx: integer("idx").notNull(),
+    startRow: integer("start_row").notNull(),
+    rowCount: integer("row_count").notNull(),
+    data: bytea("data").notNull(), // encryptBytes(JSON rows), context "import_file:<fileId>:data:<idx>"
+  },
+  (t) => [primaryKey({ columns: [t.fileId, t.idx] })],
+);
+
 export type User = typeof users.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
@@ -434,3 +535,5 @@ export type Goal = typeof goals.$inferSelect;
 export type ProjectStatusRow = typeof projectStatuses.$inferSelect;
 export type TimeEntry = typeof timeEntries.$inferSelect;
 export type Attachment = typeof attachments.$inferSelect;
+export type ImportRun = typeof importRuns.$inferSelect;
+export type ImportItem = typeof importItems.$inferSelect;

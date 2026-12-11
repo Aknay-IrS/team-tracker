@@ -436,7 +436,11 @@ export function DatabaseCard({ overview }: { overview: DbOverview }) {
               {shownHealth.ok ? <Lozenge tone="ok">Healthy</Lozenge> : <Lozenge tone="bad">Unreachable</Lozenge>}
             </p>
             <p className="text-xs break-words text-muted-foreground">
-              {shownHealth.ok ? `Checked ${new Date(shownHealth.checkedAt).toLocaleTimeString()}` : shownHealth.error}
+              {shownHealth.ok ? (
+                <span suppressHydrationWarning>Checked {new Date(shownHealth.checkedAt).toLocaleTimeString()}</span>
+              ) : (
+                shownHealth.error
+              )}
             </p>
           </StatusItem>
           <StatusItem label="Pending migrations">

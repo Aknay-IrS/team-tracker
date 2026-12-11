@@ -504,6 +504,53 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
     },
   },
   {
+    match: (p) => p === "/admin/import",
+    page: {
+      title: "Import",
+      summary: "Bring tasks over from Jira, Tuleap, Trello, Asana, Monday or any spreadsheet. Only admins see this page.",
+      topics: [
+        {
+          title: "Steps",
+          points: [
+            "Source: connect Jira Cloud or Tuleap, or upload a file (Jira CSV export, Tuleap tracker export, or any CSV / Excel file).",
+            "Connect or upload: test the connection first. Saving an API token or access key asks for your password.",
+            "Projects: pick what to import and whether it goes into a new project or an existing one.",
+            "Map: match each status to ours and each person to a Team Tracker user. People are matched by email where possible.",
+            "Preview: check the first items, then start. The import runs in small steps with a progress bar. You can pause, close the page and resume later.",
+          ],
+        },
+        {
+          title: "What comes across",
+          points: [
+            "Issues become tasks, with priority, due date, labels and size (story points: 1–2 small, 3–5 medium, more large).",
+            "Epics become goals, sprints become cycles, and sub-tasks become checklist items on their parent.",
+            "\"Blocks\" links become dependencies. Comments and attachments up to 4 MB come across from Jira Cloud and Tuleap.",
+            "Each task's notes end with where it came from, e.g. \"Imported from ABC-123 (Jira)\", and the original assignee when they weren't matched.",
+            "Nobody gets notifications or emails for imported items.",
+          ],
+        },
+        {
+          title: "Getting your token or export",
+          points: [
+            "Jira API token: id.atlassian.com → Security → API tokens.",
+            "Jira file: Filters → Export → CSV (all fields). Use this for Jira Server or Data Center.",
+            "Tuleap access key: avatar → Preferences → Access keys, with the REST scope.",
+            "Tuleap file: open the tracker, then Export.",
+          ],
+        },
+        {
+          title: "Running it again, and undo",
+          points: [
+            "Items imported before are skipped, so you can safely import the same project or file again to pick up new items.",
+            "Undo this import deletes everything that import created, including comments people added since. New projects are removed unless someone added their own tasks.",
+            "Tokens, access keys and uploaded files are deleted when an import finishes.",
+          ],
+        },
+      ],
+      tips: ["CSV files can be any size. Excel files can be up to 4 MB; save bigger ones as CSV."],
+    },
+  },
+  {
     match: (p) => p === "/admin/audit",
     page: {
       title: "Audit log",

@@ -216,3 +216,42 @@ Provider choice (default **Resend via env**, as now):
 - **Send test email** to the admin's address; show the provider's error text.
 - `sendMail()` picks the configured provider, falling back to env Resend, then
   the dev log. Cache the config for 30 s.
+
+## Import (agents H1 + H2): bring work over from other tools
+
+Admin only, at `/admin/import` (sidebar: Administration → Import). Sources:
+Jira Cloud (API token), Jira CSV export (works for Server / Data Center),
+Tuleap (access key), Tuleap tracker CSV export, and any CSV / Excel file
+(Trello, Asana, Monday, spreadsheets) with a column mapping.
+
+- Contract: `lib/import/types.ts`. Adapters (`lib/import/sources/*`) turn a
+  source into `SourceIssue` pages; `lib/import/engine.ts` maps them onto our
+  rows; `lib/import/registry.ts` picks the adapter. Adapters never touch the DB.
+- Wizard: source → connect / upload → (columns, generic CSV only) → projects
+  (new project with suggested key, or existing) → map statuses, people (by email,
+  then unique name) and options → preview (first 10 items) → progress → done.
+- Runs in steps: the page calls `runImportStep` in a loop; each step handles one
+  page (≈50 items) and stops starting new work after 30 s. A lease on
+  `import_runs` keeps steps from overlapping. Pause / resume, and reloading the
+  page resumes the run (`?run=<id>`).
+- Tables (migration `0003_imports`): `import_runs` (config and mapping
+  encrypted; secrets blanked when the run ends), `import_items` (what each run
+  created; unique per source system + entity + source id, so a re-run skips
+  what's already there), `import_pending` (sub-tasks waiting for their parent,
+  links waiting for both ends; resolved in a final pass), `import_files` +
+  `import_file_chunks` (uploaded rows, encrypted, deleted when the run ends).
+- Uploads: CSV is parsed in the browser (`lib/import/csv-parse.ts`) and sent in
+  parts of ≤1000 rows / ~2.5 MB, so files bigger than the 4.5 MB request limit
+  work. Excel (.xlsx ≤ 4 MB) is parsed on the server with exceljs.
+- Mapping rules: priority Highest/Blocker/Critical→urgent, High/Major→high,
+  Low/Lowest/Minor/Trivial→low, else medium; story points ≤2→S, ≤5→M, >5→L;
+  epics→goals, sprints→cycles (one active per project, extras planned),
+  sub-tasks→checklist items on the parent, "blocks" links→dependencies,
+  labels reuse same-named labels. Notes end with "Imported from KEY (Jira)" and
+  "Originally assigned to NAME" when the person wasn't matched. Comments keep
+  their date; unmatched authors are prefixed "Name: ". Attachments ≤4 MB, max
+  50 per task. One `imported` activity row per task. No notifications or emails.
+- Undo deletes what the run created in batches (checklist items, tasks with
+  their comments/files, goals, cycles, unused new labels, members it added, new
+  projects that are still empty). Audit log: `import.connect`, `import.upload`,
+  `import.start`, `import.finish`, `import.fail`, `import.undo`, `import.discard`.

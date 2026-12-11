@@ -177,6 +177,7 @@ export const AUDIT_FILTERS = [
   { value: "project.", label: "Projects" },
   { value: "task.", label: "Tasks" },
   { value: "export", label: "Exports" },
+  { value: "import.", label: "Imports" },
 ] as const;
 
 /** Booleans only — never the values themselves. */

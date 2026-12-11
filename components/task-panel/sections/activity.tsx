@@ -248,6 +248,10 @@ function describe(item: ActivityItem, names: Record<string, string>): Line {
         ),
       };
     }
+    case "imported": {
+      const key = str(d.key);
+      return { icon: ArrowRightIcon, text: key ? <>imported this from <B>{key}</B></> : "imported this task" };
+    }
     default:
       return { icon: CircleDotIcon, text: "updated this task" };
   }

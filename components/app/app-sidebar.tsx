@@ -7,6 +7,7 @@ import {
   DownloadIcon,
   FileBarChartIcon,
   FolderKanbanIcon,
+  ImportIcon,
   PlugIcon,
   LayoutDashboardIcon,
   ListTodoIcon,
@@ -46,6 +47,7 @@ const NAV = {
     { href: "/admin", label: "Users", icon: UsersIcon },
     { href: "/admin/settings", label: "Workspace", icon: SlidersHorizontalIcon },
     { href: "/admin/integrations", label: "Integrations", icon: PlugIcon },
+    { href: "/admin/import", label: "Import", icon: ImportIcon },
     { href: "/admin/audit", label: "Audit log", icon: ScrollTextIcon },
   ],
 };
