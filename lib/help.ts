@@ -336,6 +336,27 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
     },
   },
   {
+    match: (p) => p === "/why",
+    page: {
+      title: "Why Team Tracker",
+      summary: "How Team Tracker differs from large enterprise trackers and self-hosted suites. Anyone can open this page, signed in or not.",
+      topics: [
+        {
+          title: "Reading the table",
+          points: [
+            "Yes: built in and ready to use.",
+            "Partly: possible, but needs setup, a special edition, rules or add-ons.",
+            "No: not usually available.",
+          ],
+        },
+        {
+          title: "Coming from another tracker",
+          body: ["An admin can bring projects across from Admin → Import, preview them first, and undo the whole import if needed."],
+        },
+      ],
+    },
+  },
+  {
     match: (p) => p === "/export",
     page: {
       title: "Export",
@@ -468,7 +489,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
     match: (p) => p === "/admin/integrations",
     page: {
       title: "Integrations",
-      summary: "Keep your data in your own PostgreSQL database and send email through your own service. Only admins see this page.",
+      summary: "Keep your data in your own PostgreSQL database, send email through your own service, and let people sign in with Google or Microsoft. Only admins see this page.",
       topics: [
         {
           title: "Using your own database",
@@ -497,6 +518,17 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
             "SMTP: for in-house Exchange, Gmail, Zoho and others. Enter the host, port, security, username, password and from address.",
             "Use Send test email to check it works. It goes to your own address and shows the exact error if something's wrong.",
             "Microsoft has been retiring basic SMTP sign-in for Microsoft 365, so prefer the Microsoft 365 option there.",
+          ],
+        },
+        {
+          title: "Single sign-on (Google, Microsoft)",
+          points: [
+            "Lets people who already have a verified account sign in with their company Google or Microsoft account. It never creates accounts, and disabled, locked or unverified accounts can't use it.",
+            "Accounts are matched by email address, so the Google or Microsoft email must be the same as the one used here.",
+            "Google: in Google Cloud Console create an OAuth client ID (Web application), add the redirect URI shown on the card, then paste the client ID and secret. Optionally list your company domains so only Google Workspace accounts in them can sign in.",
+            "Microsoft: register a single-tenant app in Microsoft Entra with the redirect URI shown on the card, create a client secret, then paste the Application (client) ID, Directory (tenant) ID and secret. List your company domains: this is required.",
+            "Check settings confirms the values look right and the provider can be reached. Then try a real sign-in from a private window.",
+            "Microsoft client secrets expire. Put a reminder in your calendar to renew it.",
           ],
         },
       ],
@@ -590,6 +622,15 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
             "Forgot your password: use Forgot password? to get a reset code by email.",
             "After 5 wrong passwords in a row the account is locked for 15 minutes. Wait, or ask an admin to unlock it.",
             "If your account hasn't been verified yet, you'll be asked for the code from your sign-up email.",
+          ],
+        },
+        {
+          title: "Continue with Google or Microsoft",
+          points: [
+            "Shown only if your admin has turned on single sign-on.",
+            "It works for accounts that already exist here and whose email is verified. The email on your Google or Microsoft account must match the one you use here.",
+            "It doesn't create accounts. New here? Create an account or ask an admin to invite you first.",
+            "Your password still works too.",
           ],
         },
       ],

@@ -255,3 +255,51 @@ Tuleap (access key), Tuleap tracker CSV export, and any CSV / Excel file
   their comments/files, goals, cycles, unused new labels, members it added, new
   projects that are still empty). Audit log: `import.connect`, `import.upload`,
   `import.start`, `import.finish`, `import.fail`, `import.undo`, `import.discard`.
+
+## Single sign-on (Google, Microsoft)
+
+For people who **already have a verified account**: they can sign in with their
+company Google or Microsoft identity instead of a password. SSO never creates
+accounts, never verifies an unverified one, and never signs in disabled or
+locked accounts. Sign-up is unchanged.
+
+- Flow: OpenID Connect authorization code + PKCE (S256), `state` and `nonce`,
+  server-side code exchange with the client secret (`lib/sso/oidc.ts`, `jose`).
+  The ID token is verified against the provider's JWKS (cached), with `iss`,
+  `aud` (+ `azp` when there are several audiences), `exp`/`iat` (60 s skew, max
+  age 10 min) and `nonce`.
+- Routes: `GET /api/auth/sso/{google|microsoft}/start?next=/path` and
+  `GET /api/auth/sso/{provider}/callback` (the redirect URI is
+  `APP_URL + /api/auth/sso/<provider>/callback`). The flow secrets live in a
+  10-minute, encrypted, HttpOnly, SameSite=Lax cookie (`__Host-tt_sso` in
+  production); `state` is also one-time on the server (rate_limits table), so a
+  captured callback can't be replayed. `next` accepts same-origin paths only.
+- Google: issuer `https://accounts.google.com`; requires `email_verified === true`.
+  Optional allowed domains: both the `hd` claim and the email's domain must match.
+- Microsoft: single tenant only (issuer
+  `https://login.microsoftonline.com/<tenant>/v2.0`, and `tid` must equal it),
+  because Microsoft's `email` claim isn't verified across tenants. Uses `email`,
+  else `preferred_username`; allowed domains are required.
+- Matching: lower-cased email, same lookup as password login. Requires
+  status active, `email_verified_at` set, not locked. On success: same session as
+  password login, `last_login_at` set, `failed_logins` reset. There is no second
+  sign-in step (no 2FA) in password login, so none in SSO either.
+- Errors: `/login?sso_error=denied|expired|cancelled|unavailable|rate&sso=<provider>`,
+  one generic message for every refusal (no account enumeration).
+- Audit: `auth.sso_login` (detail: provider), `auth.sso_denied` (detail:
+  `provider: reason`, e.g. `no_account`, `unverified`, `disabled`, `locked`,
+  `email_not_verified`, `wrong_tenant`, `domain_not_allowed`, `token_bad_nonce`,
+  `state_replayed`). Callbacks are rate-limited to 30 per IP per 15 minutes.
+- Admin: Admin → Integrations → Single sign-on (`components/integrations/sso-card.tsx`,
+  `app/actions/sso.ts`). Per provider: enabled, client ID, client secret
+  (write-only), tenant ID (Microsoft), allowed domains; shows the redirect URI
+  with a Copy button and setup steps. Saving needs the admin's password.
+  Stored encrypted in `app_settings.ssoConfig` (no migration). "Check settings"
+  validates the form and fetches the provider's discovery document.
+- Environment fallback (settings saved in the admin page win): `GOOGLE_CLIENT_ID`,
+  `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_DOMAINS` (optional);
+  `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID`,
+  `MICROSOFT_ALLOWED_DOMAINS` (required for Microsoft to be offered).
+- Development only: an "Issuer override" field points a provider at a local mock
+  OIDC server for end-to-end tests. It is rejected when saving in production and
+  ignored at runtime in production.

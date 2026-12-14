@@ -13,6 +13,7 @@ import {
   ListTodoIcon,
   ScrollTextIcon,
   Settings2Icon,
+  SparklesIcon,
   SlidersHorizontalIcon,
   UsersIcon,
   UsersRoundIcon,
@@ -42,7 +43,10 @@ const NAV = {
     { href: "/reports", label: "Reports", icon: FileBarChartIcon },
     { href: "/export", label: "Export", icon: DownloadIcon },
   ],
-  account: [{ href: "/settings", label: "Settings", icon: Settings2Icon }],
+  account: [
+    { href: "/settings", label: "Settings", icon: Settings2Icon },
+    { href: "/why", label: "Why Team Tracker", icon: SparklesIcon },
+  ],
   admin: [
     { href: "/admin", label: "Users", icon: UsersIcon },
     { href: "/admin/settings", label: "Workspace", icon: SlidersHorizontalIcon },

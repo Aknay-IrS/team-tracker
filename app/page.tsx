@@ -125,6 +125,9 @@ export default function LandingPage() {
             <Logo />
           </Link>
           <nav className="flex items-center gap-2">
+            <Button variant="ghost" className="hidden sm:inline-flex" asChild>
+              <Link href="/why">Why Team Tracker</Link>
+            </Button>
             <Button variant="ghost" asChild>
               <Link href="/login">Sign in</Link>
             </Button>

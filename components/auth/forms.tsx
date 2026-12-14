@@ -12,16 +12,46 @@ import {
   verifyEmail,
   type FormState,
 } from "@/app/actions/auth";
+import { ssoLabel, type SsoProviderId } from "@/lib/sso/types";
 import { CodeInput, FormAlert, PasswordInput, ResendCodeButton, SubmitButton } from "./form-bits";
+import { SsoLogo } from "./sso-logos";
 
 /* ─── Login ──────────────────────────────────────────────────────────────── */
 
-export function LoginForm({ next }: { next: string }) {
+/** "Continue with Google / Microsoft": plain links (a GET starts the flow), then an "or" divider. */
+function SsoButtons({ providers, next }: { providers: SsoProviderId[]; next: string }) {
+  if (!providers.length) return null;
+  const query = next && next !== "/dashboard" ? `?next=${encodeURIComponent(next)}` : "";
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-2.5">
+        {providers.map((id) => (
+          <a
+            key={id}
+            href={`/api/auth/sso/${id}/start${query}`}
+            className="inline-flex h-10 w-full items-center justify-center gap-2.5 rounded-md border bg-background px-4 text-sm font-medium shadow-xs transition-colors outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <SsoLogo id={id} className="size-4" />
+            Continue with {ssoLabel(id)}
+          </a>
+        ))}
+      </div>
+      <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden>
+        <span className="h-px flex-1 bg-border" />
+        or
+        <span className="h-px flex-1 bg-border" />
+      </div>
+    </div>
+  );
+}
+
+export function LoginForm({ next, sso = [], ssoError }: { next: string; sso?: SsoProviderId[]; ssoError?: string | null }) {
   const [state, action, pending] = useActionState<FormState, FormData>(login, undefined);
   return (
     <form action={action} className="space-y-5" noValidate={false}>
       <input type="hidden" name="next" value={next} />
-      <FormAlert state={state} />
+      <FormAlert state={state ?? (ssoError ? { error: ssoError } : undefined)} />
+      <SsoButtons providers={sso} next={next} />
       <FieldGroup className="gap-4">
         <Field>
           <FieldLabel htmlFor="email">Email</FieldLabel>

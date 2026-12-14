@@ -41,6 +41,7 @@ export const LIMITS = {
   signup: { limit: 5, windowMs: 60 * MIN },
   code: { limit: 30, windowMs: 15 * MIN }, // code guesses (verify + reset)
   email: { limit: 10, windowMs: 60 * MIN }, // anything that sends an email
+  sso: { limit: 30, windowMs: 15 * MIN }, // single sign-on callbacks
 } as const;
 
 export async function ipAllowed(bucket: keyof typeof LIMITS) {

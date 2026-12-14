@@ -37,6 +37,9 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
               </li>
             ))}
           </ul>
+          <Link href="/why" className="mt-8 inline-block rounded-sm text-sm font-medium text-primary hover:underline">
+            Why teams switch to Team Tracker →
+          </Link>
         </div>
 
         <p className="relative flex items-center gap-2 text-xs text-muted-foreground">
