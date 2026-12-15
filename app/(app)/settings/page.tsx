@@ -7,6 +7,7 @@ import { AppearanceCard } from "@/components/settings/appearance-card";
 import { SecurityCard } from "@/components/settings/security-card";
 import { NotificationsCard } from "@/components/settings/notifications-card";
 import { SettingsSection } from "@/components/settings/settings-section";
+import { ApiTokensCard } from "@/components/settings/api-tokens-card";
 import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -30,6 +31,7 @@ export default function SettingsPage() {
         <SettingsSection title="Security" description="Your password and the devices you're signed in on.">
           <SecurityCard />
         </SettingsSection>
+        <ApiTokensCard />
       </div>
     </>
   );

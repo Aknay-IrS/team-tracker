@@ -2,7 +2,7 @@ export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   // With no DATABASE_URL we run against embedded PGlite: apply migrations on boot
   // so a fresh checkout works with zero setup. Neon is migrated at build time
-  // (scripts/migrate.mjs) instead.
+  // and self-hosted PostgreSQL at container start (both scripts/migrate.mjs).
   if (!process.env.DATABASE_URL) {
     const { bootstrapDb } = await import("./lib/db");
     const { migrate } = await import("drizzle-orm/pglite/migrator");
@@ -24,5 +24,11 @@ export async function register() {
     }
   } catch (err) {
     console.error("[db] external database setup at boot failed:", err instanceof Error ? err.message : err);
+  }
+  // Self-hosted installs (the Docker image sets SCHEDULER=on) run scheduled
+  // jobs in-process. Never on Vercel, which triggers /api/cron/daily instead.
+  if (process.env.SCHEDULER === "on" && !process.env.VERCEL) {
+    const { startScheduler } = await import("./lib/scheduler");
+    startScheduler();
   }
 }

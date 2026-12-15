@@ -1,17 +1,17 @@
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SettingsSection } from "@/components/settings/settings-section";
-import { EmailPrefsForm } from "@/components/notifications/email-prefs-form";
-import { getEmailPrefs } from "@/app/actions/notifications";
+import { NotificationPrefsForm } from "@/components/chat/notification-prefs-form";
+import { getNotificationPrefs } from "@/app/actions/chat";
 
-/** Settings → Notifications: email for mentions & assignments, daily digest. */
+/** Settings → Notifications: email, daily reminders, push on this device, chat messages. */
 export function NotificationsCard() {
   return (
     <SettingsSection
       title="Notifications"
-      description="Everything always lands in your Inbox. Choose what also reaches your email."
+      description="Everything always lands in your Inbox. Choose what also reaches your email, phone and chat, and when your daily reminder arrives."
     >
-      <Suspense fallback={<Skeleton className="h-[9.5rem] rounded-xl" />}>
+      <Suspense fallback={<Skeleton className="h-[26rem] rounded-xl" />}>
         <Prefs />
       </Suspense>
     </SettingsSection>
@@ -19,6 +19,6 @@ export function NotificationsCard() {
 }
 
 async function Prefs() {
-  const prefs = await getEmailPrefs();
-  return <EmailPrefsForm initial={prefs} />;
+  const prefs = await getNotificationPrefs();
+  return <NotificationPrefsForm initial={prefs} />;
 }

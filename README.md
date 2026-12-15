@@ -34,6 +34,15 @@ and prints verification codes to the terminal instead of emailing them.
 > **Back up `DATA_ENCRYPTION_KEY`.** Task and project content is encrypted with it;
 > if it is lost, that content cannot be recovered.
 
+## Self-hosting
+
+Clients can run their own copy with their own PostgreSQL, so their data never
+leaves them: `cp .env.example .env`, set `APP_URL` and `POSTGRES_PASSWORD`, then
+`docker compose up -d --build` and open `/setup`. Step-by-step guides for IT teams:
+
+- [docs/self-hosting.md](docs/self-hosting.md): Docker on your own servers or cloud (HTTPS, backups, upgrades, every setting).
+- [docs/deploy-own-cloud.md](docs/deploy-own-cloud.md): your own Vercel account plus Neon or Supabase, no servers.
+
 ## Security model
 
 | Layer | Mechanism |

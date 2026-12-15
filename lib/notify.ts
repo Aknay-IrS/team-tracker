@@ -7,6 +7,11 @@ import { decrypt, encrypt } from "./crypto";
 import { canAccessTask, ctx } from "./data";
 import { formatTaskKey } from "./key-format";
 import { sendNotificationEmail } from "./email";
+import { appUrl } from "./env";
+import { sendPushToUser } from "./push/send";
+import { sendDm } from "./chat/dm";
+import { postActivityToChannels } from "./chat/events";
+import { notificationSentence } from "@/components/notifications/format";
 import type { CurrentUser } from "./auth";
 import type { ActivityEvent } from "./activity";
 import type { NotificationData, NotificationKind } from "@/components/notifications/format";
@@ -52,6 +57,8 @@ type Recipient = {
   role: CurrentUser["role"];
   timezone: string;
   emailMentions: boolean;
+  notifyPush: boolean;
+  notifyChat: boolean;
 };
 
 /** Active, verified users among `ids` who can still see the task. */
@@ -67,6 +74,8 @@ async function eligibleRecipients(taskId: string, ids: string[]): Promise<Recipi
       status: schema.users.status,
       verified: schema.users.emailVerifiedAt,
       emailMentions: schema.users.emailMentions,
+      notifyPush: schema.users.notifyPush,
+      notifyChat: schema.users.notifyChat,
     })
     .from(schema.users)
     .where(inArray(schema.users.id, ids));
@@ -164,6 +173,43 @@ async function sendInstantEmails(
   );
 }
 
+/**
+ * Push + personal chat message for each new notification (one per person per
+ * event), honoring notify_push / notify_chat. Runs after the response; each
+ * delivery is isolated so one failure never affects the others.
+ */
+async function deliverElsewhere(
+  items: { to: Recipient; kind: NotificationKind }[],
+  actorId: string | null,
+  data: NotificationData,
+  taskId: string,
+) {
+  const wanted = items.filter((i) => i.to.notifyPush || i.to.notifyChat);
+  if (!wanted.length) return;
+  let actorName: string | null = null;
+  if (actorId) {
+    const [a] = await db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, actorId));
+    actorName = a?.name ?? null;
+  }
+  const key = String(data.key ?? "");
+  const title = String(data.title ?? "");
+  const path = `/t/${encodeURIComponent(key)}`;
+  await Promise.all(
+    wanted.map(async ({ to, kind }) => {
+      const sentence = notificationSentence(kind, data, actorName);
+      const subject = `${key} ${title}`.trim();
+      if (to.notifyPush) {
+        await sendPushToUser(to.id, { title: sentence, body: subject, url: path, tag: `task:${taskId}` }).catch((err) =>
+          console.error("[notify] push failed", err instanceof Error ? err.message : err),
+        );
+      }
+      if (to.notifyChat) {
+        await sendDm(to, { title: sentence, text: subject, url: `${appUrl()}${path}`, linkLabel: "Open task" });
+      }
+    }),
+  );
+}
+
 /* ─── Fan-out ─────────────────────────────────────────────────────────────── */
 
 async function watcherIds(taskId: string): Promise<string[]> {
@@ -184,6 +230,10 @@ async function watcherIds(taskId: string): Promise<string[]> {
  */
 export async function onActivity(event: ActivityEvent): Promise<void> {
   try {
+    // Team chat channels (Slack / Teams / Google Chat) subscribed to this project.
+    if (event.kind === "created" || event.kind === "status" || event.kind === "assignee" || event.kind === "comment") {
+      later(() => postActivityToChannels(event));
+    }
     if (event.kind !== "assignee" && event.kind !== "comment" && event.kind !== "status") return;
     const { taskId, actorId, data } = event;
     const wanted = new Map<string, NotificationKind>();
@@ -223,6 +273,7 @@ export async function onActivity(event: ActivityEvent): Promise<void> {
         (s.kind === "mention" || s.kind === "assigned") && s.to.emailMentions,
       );
     if (sends.length) later(() => sendInstantEmails(sends, actorId, snap));
+    later(() => deliverElsewhere(list.map((r) => ({ to: r.user, kind: r.kind })), actorId, payload, taskId));
   } catch (err) {
     console.error("[notify] onActivity failed", event.kind, err);
   }

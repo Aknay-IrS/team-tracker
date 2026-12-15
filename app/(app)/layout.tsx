@@ -8,7 +8,11 @@ import { HelpPanel } from "@/components/help/help-panel";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { TaskPanelHost } from "@/components/task-panel/task-panel-host";
 import { CommandPalette } from "@/components/search/command-palette";
+import { InstallPrompt } from "@/components/push/install-prompt";
+import { LicenceNotice } from "@/components/licence/licence-notice";
+import { isLicenceIssuer } from "@/lib/license-issuer";
 import { getCurrentUser } from "@/lib/auth";
+import { getBrand } from "@/lib/brand";
 
 /**
  * Authenticated shell. The frame (sidebar + header) is static and prerenders;
@@ -34,15 +38,23 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/75">
           <SidebarTrigger className="-ml-1 text-muted-foreground" />
           <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
-          <span className="text-sm text-muted-foreground">Team Tracker</span>
+          <span className="truncate text-sm text-muted-foreground">
+            <Suspense fallback="Team Tracker">
+              <WorkspaceName />
+            </Suspense>
+          </span>
           <div className="ml-auto flex items-center gap-1">
             <CommandPalette />
             <NotificationBell />
             <HelpPanel />
           </div>
         </header>
-        <div id="content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 lg:px-8">{children}</div>
+        <div id="content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 lg:px-8">
+          <LicenceNotice />
+          {children}
+        </div>
         <TaskPanelHost />
+        <InstallPrompt />
       </SidebarInset>
     </SidebarProvider>
   );
@@ -57,5 +69,15 @@ async function SidebarUser() {
 async function AdminNav() {
   const user = await getCurrentUser();
   if (user?.role !== "admin") return null;
-  return <NavGroup label="Administration" items="admin" />;
+  return (
+    <>
+      <NavGroup label="Administration" items="admin" />
+      {isLicenceIssuer(user) && <NavGroup items="owner" />}
+    </>
+  );
+}
+
+/** Workspace name from Admin → Branding (falls back to the product name). */
+async function WorkspaceName() {
+  return (await getBrand()).name;
 }

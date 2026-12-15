@@ -1,6 +1,7 @@
 import "server-only";
 import { sendMail } from "./mail/transport";
-import { appName, appUrl } from "./env";
+import { appUrl } from "./env";
+import { getBrand, logoUrlAbsolute } from "./brand";
 
 type CodeEmailKind = "verify" | "reset" | "invite";
 
@@ -26,13 +27,13 @@ function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-function renderCodeEmail(kind: CodeEmailKind, code: string, name: string, link: string) {
+function renderCodeEmail(kind: CodeEmailKind, code: string, name: string, link: string, brandName: string) {
   const c = COPY[kind];
-  const brand = escapeHtml(appName());
+  const brand = escapeHtml(brandName);
   const html = `<!doctype html><html><body style="margin:0;background:#f6f6f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,sans-serif;color:#1c1c24">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:40px 16px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e8e8ee;border-radius:16px;padding:40px">
-<tr><td style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#6b6b80;font-weight:600">${brand}</td></tr>
+${BRAND_HEADER}
 <tr><td style="padding-top:24px;font-size:24px;font-weight:600;letter-spacing:-.01em">${c.heading}</td></tr>
 <tr><td style="padding-top:12px;font-size:15px;line-height:1.6;color:#4a4a5c">Hi ${escapeHtml(name)}, ${c.body}</td></tr>
 <tr><td style="padding:28px 0"><div style="font-family:'SF Mono',Menlo,Consolas,monospace;font-size:34px;font-weight:600;letter-spacing:.35em;text-align:center;background:#f3f2fb;border-radius:12px;padding:20px 0;color:#3b2fa6">${code}</div></td></tr>
@@ -43,8 +44,32 @@ function renderCodeEmail(kind: CodeEmailKind, code: string, name: string, link: 
   return { subject: `${c.subject}: ${code}`, html, text };
 }
 
+/* ─── Workspace branding (Admin → Branding) ───────────────────────────────────
+ * Every layout puts BRAND_HEADER where the header goes; deliver() swaps in the
+ * workspace logo (absolute URL) or name, and adds the footer text under the card.
+ */
+const BRAND_HEADER = "<!--tt:brand-header-->";
+const CARD_END = "</table></td></tr></table></body></html>";
+
+async function applyBrand(html: string, text: string) {
+  const b = await getBrand();
+  const name = escapeHtml(b.name);
+  const logo = logoUrlAbsolute(b);
+  const header = logo
+    ? `<tr><td><img src="${escapeHtml(logo)}" alt="${name}" height="32" style="display:block;height:32px;width:auto;max-width:200px;border:0"></td></tr>`
+    : `<tr><td style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#6b6b80;font-weight:600">${name}</td></tr>`;
+  html = html.split(BRAND_HEADER).join(header);
+  if (b.emailFooter && html.endsWith(CARD_END)) {
+    const footer = `<tr><td align="center" style="padding:18px 24px 0;font-size:12px;line-height:1.6;color:#8a8a9c">${escapeHtml(b.emailFooter).replace(/\n/g, "<br>")}</td></tr>`;
+    html = html.slice(0, -CARD_END.length) + `</table></td></tr>${footer}</table></body></html>`;
+  }
+  if (b.emailFooter) text = `${text}\n\n--\n${b.emailFooter}`;
+  return { html, text };
+}
+
 async function deliver(to: string, subject: string, html: string, text: string) {
-  await sendMail({ to, subject, html, text });
+  const branded = await applyBrand(html, text);
+  await sendMail({ to, subject, html: branded.html, text: branded.text });
 }
 
 /**
@@ -52,13 +77,12 @@ async function deliver(to: string, subject: string, html: string, text: string) 
  * account, so the sign-up form never reveals which emails are registered.
  */
 export async function sendAccountExistsEmail(to: string, name: string) {
-  const brand = escapeHtml(appName());
   const login = `${appUrl()}/login`;
   const reset = `${appUrl()}/forgot-password`;
   const html = `<!doctype html><html><body style="margin:0;background:#f6f6f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,sans-serif;color:#1c1c24">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:40px 16px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fff;border:1px solid #e8e8ee;border-radius:16px;padding:40px">
-<tr><td style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#6b6b80;font-weight:600">${brand}</td></tr>
+${BRAND_HEADER}
 <tr><td style="padding-top:24px;font-size:22px;font-weight:600">You already have an account</td></tr>
 <tr><td style="padding-top:12px;font-size:15px;line-height:1.6;color:#4a4a5c">Hi ${escapeHtml(name)}, someone (hopefully you) tried to create a new account with this email address. You can <a href="${login}" style="color:#3b2fa6">sign in</a> or <a href="${reset}" style="color:#3b2fa6">reset your password</a>. If this wasn't you, no action is needed; your account is unchanged.</td></tr>
 </table></td></tr></table></body></html>`;
@@ -68,7 +92,7 @@ export async function sendAccountExistsEmail(to: string, name: string) {
 export async function sendCodeEmail(to: string, name: string, kind: CodeEmailKind, code: string) {
   const path = kind === "verify" ? "/verify" : "/reset-password";
   const link = `${appUrl()}${path}?email=${encodeURIComponent(to)}`;
-  const { subject, html, text } = renderCodeEmail(kind, code, name, link);
+  const { subject, html, text } = renderCodeEmail(kind, code, name, link, (await getBrand()).name);
   await deliver(to, subject, html, text);
 }
 
@@ -82,11 +106,10 @@ export type NotificationEmailKind = "mention" | "assigned";
 const taskLink = (key: string) => `${appUrl()}/t/${encodeURIComponent(key)}`;
 
 function notificationShell(inner: string) {
-  const brand = escapeHtml(appName());
   return `<!doctype html><html><body style="margin:0;background:#f6f6f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,sans-serif;color:#1c1c24">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:40px 16px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fff;border:1px solid #e8e8ee;border-radius:16px;padding:36px">
-<tr><td style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#6b6b80;font-weight:600">${brand}</td></tr>
+${BRAND_HEADER}
 ${inner}
 <tr><td style="padding-top:28px;font-size:12px;line-height:1.6;color:#8a8a9c">You can turn these emails off in Settings → Notifications.</td></tr>
 </table></td></tr></table></body></html>`;
@@ -147,4 +170,61 @@ ${blocks}
     `Open inbox: ${inbox}`,
   ].join("\n");
   await deliver(to, subject, html, text);
+}
+
+/* ─── Reminder emails (Chat & reminders agent) ───────────────────────────────
+ * One email per person per day: tasks due tomorrow / today / overdue, check-in
+ * nudges for recurring tasks and an optional stand-up prompt. Task key and
+ * title only.
+ */
+
+export type ReminderEmailItem = { key: string; title: string; note?: string };
+export type ReminderEmailSection = { heading: string; items: ReminderEmailItem[]; more?: number };
+
+export async function sendReminderEmail(input: {
+  to: string;
+  name: string;
+  subject: string;
+  sections: ReminderEmailSection[];
+  /** Adds a "Post your stand-up" button linking to /standup. */
+  standup?: boolean;
+}) {
+  const { to, name, subject, sections, standup } = input;
+  const home = `${appUrl()}/dashboard`;
+  const standupUrl = `${appUrl()}/standup`;
+  const blocks = sections
+    .map(
+      (s) => `<tr><td style="padding-top:20px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#6b6b80">${escapeHtml(s.heading)}</td></tr>
+<tr><td><ul style="margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.7;color:#4a4a5c">${s.items
+        .map(
+          (i) =>
+            `<li><a href="${taskLink(i.key)}" style="color:#1c1c24;text-decoration:none">${keySpan(i.key, 12)}${escapeHtml(i.title)}</a>${i.note ? ` <span style="color:#8a8a9c">· ${escapeHtml(i.note)}</span>` : ""}</li>`,
+        )
+        .join("")}${s.more ? `<li style="color:#8a8a9c">and ${s.more} more</li>` : ""}</ul></td></tr>`,
+    )
+    .join("");
+  const html = notificationShell(`
+<tr><td style="padding-top:22px;font-size:20px;font-weight:600">${escapeHtml(subject)}</td></tr>
+<tr><td style="padding-top:8px;font-size:15px;line-height:1.6;color:#4a4a5c">Hi ${escapeHtml(name)}, here's what needs your attention.</td></tr>
+${blocks}
+<tr><td style="padding-top:26px">${
+    standup
+      ? `<a href="${standupUrl}" style="display:inline-block;background:#3b2fa6;color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:11px 20px;border-radius:10px;margin-right:8px">Post your stand-up</a>`
+      : ""
+  }<a href="${home}" style="display:inline-block;background:${standup ? "#fff;color:#3b2fa6;border:1px solid #d8d6f0" : "#3b2fa6;color:#fff"};text-decoration:none;font-size:14px;font-weight:600;padding:11px 20px;border-radius:10px">Open dashboard</a></td></tr>`);
+  const text = [
+    subject,
+    ``,
+    `Hi ${name}, here's what needs your attention.`,
+    ...sections.flatMap((s) => [
+      ``,
+      s.heading,
+      ...s.items.map((i) => `  - ${i.key} ${i.title}${i.note ? ` (${i.note})` : ""}: ${taskLink(i.key)}`),
+      ...(s.more ? [`  - and ${s.more} more`] : []),
+    ]),
+    ...(standup ? [``, `Post your stand-up: ${standupUrl}`] : []),
+    ``,
+    `Open: ${home}`,
+  ].join("\n");
+  await deliver(to, subject.slice(0, 160), html, text);
 }

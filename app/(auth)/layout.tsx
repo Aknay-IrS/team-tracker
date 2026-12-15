@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { CalendarRangeIcon, FileDownIcon, FolderKanbanIcon, ShieldCheckIcon } from "lucide-react";
+import { CalendarRangeIcon, FileDownIcon, FolderKanbanIcon, InfoIcon, ShieldCheckIcon } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { HelpPanel } from "@/components/help/help-panel";
+import { brandMark, getBrand } from "@/lib/brand";
 
 const POINTS = [
   { icon: CalendarRangeIcon, title: "Daily & weekly rhythms", text: "Recurring check-ins with streaks, so routines never slip." },
@@ -10,12 +11,15 @@ const POINTS = [
   { icon: ShieldCheckIcon, title: "Post-quantum-grade security", text: "AES-256-GCM at rest, Argon2id passwords, ML-KEM TLS." },
 ];
 
-export default function AuthLayout({ children }: LayoutProps<"/">) {
+export default async function AuthLayout({ children }: LayoutProps<"/">) {
+  // Workspace branding (Admin → Branding): logo/name via <Logo/>, plus the sign-in message and footer.
+  const brand = await getBrand();
+  const branded = brandMark(brand).custom;
   return (
     <div className="grid min-h-svh lg:grid-cols-[1fr_1.1fr]">
       <aside className="relative hidden overflow-hidden border-r bg-muted/50 lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-14">
         <div className="bg-grid pointer-events-none absolute inset-0 opacity-60" aria-hidden />
-        <Link href="/" aria-label="Team Tracker home" className="relative w-fit rounded-md">
+        <Link href="/" aria-label={`${brand.name} home`} className="relative w-fit rounded-md">
           <Logo />
         </Link>
 
@@ -50,12 +54,31 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
 
       <main className="flex flex-col px-6 py-8 sm:px-10">
         <div className="mb-12 flex items-center justify-between lg:mb-0">
-          <Link href="/" aria-label="Team Tracker home" className="w-fit rounded-md lg:invisible">
+          <Link href="/" aria-label={`${brand.name} home`} className="w-fit rounded-md lg:invisible">
             <Logo />
           </Link>
           <HelpPanel />
         </div>
-        <div className="mx-auto flex w-full max-w-[380px] flex-1 flex-col sm:justify-center sm:pb-12">{children}</div>
+        <div className="mx-auto flex w-full max-w-[380px] flex-1 flex-col sm:justify-center sm:pb-12">
+          {brand.signInMessage && (
+            <p
+              data-testid="sign-in-message"
+              className="mb-6 flex gap-2 rounded-lg border bg-muted/50 px-3 py-2.5 text-sm text-muted-foreground"
+            >
+              <InfoIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+              <span className="min-w-0 break-words">{brand.signInMessage}</span>
+            </p>
+          )}
+          {children}
+        </div>
+        {branded && !brand.hidePoweredBy && (
+          <p className="mt-8 text-center text-xs text-muted-foreground">
+            Powered by{" "}
+            <Link href="/why" className="rounded-sm font-medium hover:text-foreground hover:underline">
+              Team Tracker
+            </Link>
+          </p>
+        )}
       </main>
     </div>
   );

@@ -2,7 +2,7 @@
 
 import { STATUS_LABEL } from "@/lib/constants";
 
-export type NotificationKind = "mention" | "assigned" | "comment" | "status" | "blocker" | "report";
+export type NotificationKind = "mention" | "assigned" | "comment" | "status" | "blocker" | "report" | "webhook";
 
 /** Decrypted `notifications.data`: snapshots taken when the notification was created. */
 export type NotificationData = {
@@ -49,6 +49,8 @@ export function notificationPhrase(kind: string, data: NotificationData): string
       return blockerText(data).toLowerCase();
     case "report":
       return "shared the weekly report";
+    case "webhook":
+      return "turned off a webhook";
     default:
       return "updated it";
   }
@@ -62,6 +64,8 @@ export function notificationSentence(kind: string, data: NotificationData, actor
       return blockerText(data);
     case "report":
       return "Your weekly report is ready";
+    case "webhook":
+      return "A webhook was turned off";
     default: {
       const p = notificationPhrase(kind, data);
       return `Someone ${p}`;

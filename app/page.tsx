@@ -12,6 +12,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Logo, LogoMark } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
+import { getBrand } from "@/lib/brand";
+import { needsSetup } from "@/app/setup/state";
 
 const FEATURES = [
   {
@@ -116,13 +120,17 @@ function ProductPreview() {
   );
 }
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  // Brand-new install (no users yet): first-run setup.
+  if (await needsSetup()) redirect("/setup");
+  // Admin → Branding → Home page: "Sign-in page" skips the product page.
+  if ((await getBrand()).homePage === "signin") redirect((await getCurrentUser()) ? "/dashboard" : "/login");
   return (
     <div className="flex min-h-svh flex-col">
       <header className="sticky top-0 z-20 border-b bg-background/80 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <Link href="/" aria-label="Team Tracker home" className="rounded-md">
-            <Logo />
+            <Logo product />
           </Link>
           <nav className="flex items-center gap-2">
             <Button variant="ghost" className="hidden sm:inline-flex" asChild>
@@ -196,7 +204,7 @@ export default function LandingPage() {
       <footer className="border-t">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-6 py-8 text-xs text-muted-foreground sm:flex-row">
           <span className="flex items-center gap-2">
-            <LogoMark className="size-5" />© Team Tracker
+            <LogoMark product className="size-5" />© Team Tracker
           </span>
           <span>AES-256-GCM at rest · Argon2id · TLS 1.3 with ML-KEM</span>
         </div>

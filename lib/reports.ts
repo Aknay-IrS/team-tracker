@@ -9,6 +9,7 @@ import { formatTaskKey } from "./key-format";
 import { addDays, dayKey, formatDay, parseDay, weekBounds } from "./periods";
 import { STATUS_LABEL } from "./constants";
 import { appName, appUrl } from "./env";
+import { brandLogoForPdf, getBrand } from "./brand";
 import type { Cadence, TaskSize, TaskStatus } from "./db/schema";
 
 /* ─── Shared helpers ──────────────────────────────────────────────────────── */
@@ -808,12 +809,14 @@ export async function renderWeeklyReportPdf(r: WeeklyReport): Promise<Buffer> {
   const H = doc.internal.pageSize.getHeight();
   const brand: [number, number, number] = [59, 47, 166];
   const s = reportSummary(r);
+  const [workspace, logo] = await Promise.all([getBrand(), brandLogoForPdf()]);
+  if (logo) doc.addImage(logo.dataUrl, "PNG", W - 40 - logo.w, 30, logo.w, logo.h);
 
   doc.setFont("helvetica", "bold").setFontSize(18).setTextColor(28, 28, 36);
-  doc.text(`${r.project.name}: weekly report`, 40, 50, { maxWidth: W - 80 });
+  doc.text(`${r.project.name}: weekly report`, 40, 50, { maxWidth: W - 80 - (logo ? logo.w + 16 : 0) });
   doc.setFont("helvetica", "normal").setFontSize(10).setTextColor(110, 110, 128);
   doc.text(
-    `Week ${r.week.from} to ${r.week.to}  ·  Generated ${new Date(r.generatedAt).toUTCString()}  ·  ${appName()}`,
+    `Week ${r.week.from} to ${r.week.to}  ·  Generated ${new Date(r.generatedAt).toUTCString()}  ·  ${workspace.name}`,
     40,
     68,
   );

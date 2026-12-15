@@ -102,7 +102,7 @@ export default async function WhyPage() {
       <header className="sticky top-0 z-20 border-b bg-background/80 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <Link href="/" aria-label="Team Tracker home" className="rounded-md">
-            <Logo />
+            <Logo product />
           </Link>
           <nav className="flex items-center gap-2">
             {user ? (
@@ -214,7 +214,7 @@ export default async function WhyPage() {
 
       <footer className="border-t">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-6 py-8 text-xs text-muted-foreground">
-          <LogoMark className="size-5" />© Team Tracker
+          <LogoMark product className="size-5" />© Team Tracker
         </div>
       </footer>
     </div>

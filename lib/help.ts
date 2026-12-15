@@ -411,9 +411,28 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           ],
         },
         {
+          title: "Install the app",
+          body: [
+            "Team Tracker can sit on your phone's home screen or your computer's dock like any app, with no app store. It opens full-screen and can show notifications.",
+          ],
+          points: [
+            "Android (Chrome, Edge, Samsung Internet): tap Install when the banner appears, or open the browser menu and choose Install app / Add to Home screen.",
+            "iPhone and iPad (iOS 16.4 or later): in Safari, tap Share, then Add to Home Screen. Notifications on iPhone only work from the Home Screen app.",
+            "Computer (Chrome or Edge): click the install icon at the right of the address bar.",
+            "Then turn on Notifications on this device under Notifications. Each phone or browser is turned on separately.",
+          ],
+        },
+        {
           title: "Notifications",
           body: [
-            "Choose whether to get an email straight away when you're mentioned or assigned a task, and whether to get a daily digest of anything unread.",
+            "Everything always lands in your Inbox. Choose what also reaches you by email, on your phone or browser, and in chat.",
+          ],
+          points: [
+            "Mentions and assignments by email: sent straight away. Daily digest: one email with anything unread.",
+            "Reminders by email: one email a day with your tasks due tomorrow, due today and overdue, plus daily check-ins you haven't done (weekly ones on Fridays). Paused and done tasks are left out.",
+            "Reminder time: the hour your daily reminder arrives, in your own time zone. If your workspace only runs scheduled jobs once a day, it arrives at that time instead.",
+            "Phone and browser notifications: mentions, assignments, comments on tasks you follow and your daily reminder, on each device where you've turned them on.",
+            "Messages in Slack, Microsoft Teams or Google Chat: shown when an admin has set up a chat app. You're matched by your email address.",
           ],
         },
         {
@@ -423,6 +442,19 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
             "Changing your password signs you out on every other device.",
             "Lost a device or used a shared computer? Use Sign out other sessions.",
             "After 5 wrong passwords in a row, an account is locked for 15 minutes.",
+          ],
+        },
+        {
+          title: "API tokens",
+          body: [
+            "A personal API token lets your own scripts and tools use Team Tracker's REST API (/api/v1). It acts as you: it sees only the projects and tasks you can see, and can't do admin tasks.",
+          ],
+          points: [
+            "Create one under API tokens: give it a name, pick Read only or Read and write, and when it expires (30, 90 or 365 days, or never).",
+            "The token is shown once. Copy it straight away; only a fingerprint of it is stored.",
+            "Send it in the Authorization header: Bearer tt_…. Each token can make 600 requests per 10 minutes.",
+            "Revoke a token you no longer use, or one that may have leaked. Admins can also revoke any token. Tokens stop working if your account is disabled.",
+            "You can have up to 20 tokens. Your admin has the full API reference (docs/api.md).",
           ],
         },
       ],
@@ -486,10 +518,112 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
     },
   },
   {
+    match: (p) => p === "/admin/branding",
+    page: {
+      title: "Branding",
+      summary: "Make Team Tracker look like your company's own tool: name, logo, colour and a few texts. Only admins see this page.",
+      topics: [
+        {
+          title: "What changes",
+          points: [
+            "Workspace name: the sidebar, browser tab titles, emails and PDF reports.",
+            "Logo: the sign-in pages, emails and PDF reports. The app icon (sidebar, browser tab, home screen) is made from it unless you upload a square icon.",
+            "Brand colour: buttons, links and highlights for everyone who hasn't picked their own accent in Settings.",
+            "Sign-in message and email footer: short texts, for example \"Use your company email\" or your company address.",
+            "Home page: show the Team Tracker product page at the site address, or go straight to sign-in.",
+            "The product page and \"Why Team Tracker\" always keep Team Tracker's own look.",
+          ],
+        },
+        {
+          title: "Images",
+          points: [
+            "PNG, JPEG or WebP, up to 1 MB. SVG isn't accepted because it can contain code.",
+            "Every image is checked, resized to at most 512 pixels and saved again as a clean PNG, without its metadata (such as camera or location details).",
+            "The logo is public so the sign-in page and emails can show it. Don't upload anything confidential.",
+          ],
+        },
+        {
+          title: "Colours",
+          body: [
+            "Button text is white, so a custom colour must be dark enough to read it (WCAG AA, a contrast of at least 4.5:1). Lighter colours are refused with a message.",
+          ],
+        },
+      ],
+      tips: [
+        "Changes apply straight away on this server; other servers pick them up within 30 seconds.",
+        "Reset to defaults removes your images and brings back the Team Tracker look. Every change is in the audit log.",
+      ],
+    },
+  },
+  {
+    match: (p) => p === "/admin/chat",
+    page: {
+      title: "Chat & reminders",
+      summary: "Post task updates to team chat channels, send people personal chat messages, and set up daily reminders. Only admins see this page.",
+      topics: [
+        {
+          title: "Channel posts",
+          points: [
+            "Add channel: pick Slack, Microsoft Teams or Google Chat, paste the channel's incoming-webhook URL (the setup steps are in the form), choose every project or one project, and what to post.",
+            "Instant posts: task created, status changed, moved to done, assigned, comment added, task blocked. Daily posts (UTC): due-date list, summary counts, stand-up summary on weekdays, and the weekly report on Fridays.",
+            "Posts contain only task keys, titles, project names, status, people's names and a link. Notes and comment text are never posted, and personal tasks never are.",
+            "A channel for every project shows task titles from all projects to everyone in that chat channel. Use a project channel when that's not OK.",
+            "Use Test to send a test message. Failed deliveries show the error under the channel. Use the switch to pause a channel.",
+          ],
+        },
+        {
+          title: "Microsoft Teams",
+          body: [
+            "Teams' old Incoming Webhook connectors were retired by Microsoft. Create the webhook with the Workflows app instead: template \"Post to a channel when a webhook request is received\". Its URL is on logic.azure.com or api.powerplatform.com.",
+          ],
+        },
+        {
+          title: "Personal messages",
+          points: [
+            "Slack: create your own Slack app with the bot scopes chat:write, users:read, users:read.email and im:write, install it, and paste the Bot User OAuth Token (xoxb-…). Test checks the token and sends you a message.",
+            "People are found by email address, so their chat email must match their Team Tracker email.",
+            "Microsoft Teams and Google Chat use their own apps; follow the steps on their cards.",
+            "Each person can turn chat messages off in Settings → Notifications.",
+          ],
+        },
+        {
+          title: "Reminders",
+          body: [
+            "Once a day, at the hour each person picks (in their own time zone), they get one message listing their tasks due tomorrow, due today and overdue, and recurring check-ins not done yet. It goes by email, phone notification and chat, as each person chooses.",
+            "Turn on the stand-up prompt to also remind everyone on weekdays to post their stand-up.",
+          ],
+        },
+        {
+          title: "Personal messages in Microsoft Teams",
+          points: [
+            "In the Azure portal, create an Azure Bot (Single Tenant). Set its messaging endpoint to the URL shown on the card and add the Microsoft Teams channel.",
+            "Paste the Microsoft App ID, tenant ID and a client secret into the card, switch it on and save. The secret is stored encrypted and never shown again.",
+            "Download the Teams app package and upload it in the Teams admin center (Teams apps → Manage apps). Install it for people with a setup policy, or let them add it.",
+            "Each person opens the app in Teams once, or sends it any message. Their Teams email must match an active, verified account here.",
+            "Use Send me a test message to check it works. Disconnect removes the settings and everyone's connection.",
+          ],
+        },
+        {
+          title: "Personal messages in Google Chat",
+          points: [
+            "In Google Cloud, enable the Google Chat API and create a service account with a JSON key.",
+            "In the Chat API configuration, turn on Receive 1:1 messages, choose HTTP endpoint URL and paste the URL shown on the card. Make the app visible to people in your domain.",
+            "Paste the key file and the project number into the card. Set the authentication audience to match the Chat API setting. Add your email domains so only your people can connect.",
+            "Each person finds the app in Google Chat and sends it any message. Their Google email must match an active, verified account here.",
+          ],
+        },
+      ],
+      tips: [
+        "Webhook URLs and tokens are encrypted, never shown again, and saving them asks for your password. Every change is in the audit log.",
+        "If your hosting only runs scheduled jobs once a day, reminders arrive once a day at that time instead of at each person's hour.",
+      ],
+    },
+  },
+  {
     match: (p) => p === "/admin/integrations",
     page: {
       title: "Integrations",
-      summary: "Keep your data in your own PostgreSQL database, send email through your own service, and let people sign in with Google or Microsoft. Only admins see this page.",
+      summary: "Keep your data in your own PostgreSQL database, send email through your own service, and let people sign in with Google, Microsoft, any OpenID Connect provider or SAML. Only admins see this page.",
       topics: [
         {
           title: "Using your own database",
@@ -531,8 +665,66 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
             "Microsoft client secrets expire. Put a reminder in your calendar to renew it.",
           ],
         },
+        {
+          title: "Single sign-on (Okta, Auth0, Keycloak and other OpenID Connect)",
+          points: [
+            "Create a web app (confidential client) in your provider with the redirect URI shown on the card. The card has short guides for Okta, Auth0, Keycloak, OneLogin, JumpCloud, Ping and Authentik.",
+            "Enter a display name (the button says “Continue with …”), the issuer URL, client ID and secret. Match the client authentication method (Basic or Post) to your provider's app.",
+            "Allowed email domains are required: only addresses in them can sign in, so list only domains your provider controls.",
+            "By default the provider must say it verified the email (email_verified). Turn that off only if your provider doesn't send it and you manage every account in those domains.",
+            "Changing the issuer or client ID needs the client secret again, so a saved secret is never sent to a different server.",
+          ],
+        },
+        {
+          title: "Single sign-on (SAML 2.0: AD FS, Okta, Entra ID, OneLogin, Google Workspace)",
+          points: [
+            "Give your identity provider this app's entity ID and ACS URL, or its metadata URL / downloaded metadata file. Guides for each provider are on the card.",
+            "Then paste your provider's metadata URL or XML into “Fill in from metadata”, or enter its sign-in URL, entity ID and signing certificate by hand. Add a second certificate while your provider rolls over to a new one.",
+            "Your provider must send the user's email (as the Name ID in email format, or an attribute you name) and must sign the assertion with SHA-256 or stronger. Encrypted assertions aren't supported: leave encryption off.",
+            "Sign-in must start from the sign-in page. Sign-in started from the identity provider's portal is refused.",
+            "Turn on “Sign authentication requests” only if your provider requires it; then download the metadata again so it gets this app's certificate.",
+          ],
+        },
       ],
       tips: ["Saved passwords and secrets are encrypted and never shown again. Leave a secret field blank to keep the saved one."],
+    },
+  },
+  {
+    match: (p) => p === "/admin/api",
+    page: {
+      title: "API & webhooks",
+      summary: "Connect your company's other tools: they can read and update Team Tracker through the API, and be told about changes through webhooks.",
+      topics: [
+        {
+          title: "Webhooks",
+          body: [
+            "A webhook sends an HTTPS POST with a JSON body to a URL you control whenever one of the chosen events happens: task created, updated, status changed, assigned or deleted, comment added, project created.",
+          ],
+          points: [
+            "Add webhook: name, URL (https only), events, and optionally one project. Saving asks for your password.",
+            "Each webhook has a signing secret, shown once. Every request carries X-TeamTracker-Signature: sha256=HMAC of \"timestamp.body\", so your receiver can check it came from here. Use Roll secret if it leaks.",
+            "By default events carry the task key, title, status, priority, assignee, project, due date and a link, but not task notes or comment text. Tick Include content to send those too.",
+            "Personal tasks (without a project) are never sent.",
+            "Send test event posts a ping right away and shows the result.",
+          ],
+        },
+        {
+          title: "Deliveries and retries",
+          points: [
+            "Events are sent right after the change. A delivery counts as delivered when your URL answers with a 2xx status within 10 seconds. Redirects are not followed.",
+            "Failed deliveries are retried after 1 min, 5 min, 30 min, 2 h and 12 h (6 tries in all) by the scheduled job.",
+            "After 20 failed deliveries in a row a webhook is turned off and admins get a notification. Fix the receiver, then switch it back on.",
+            "Redeliver sends a past event again with the same event id, so your receiver can ignore duplicates. Deliveries are kept for 30 days.",
+          ],
+        },
+        {
+          title: "API tokens",
+          body: [
+            "People create their own tokens in Settings → API tokens. Each token acts as its owner with that person's access, read only or read and write. This list shows every active token; Revoke stops one immediately.",
+          ],
+        },
+      ],
+      tips: ["The full API reference with examples is in docs/api.md of your Team Tracker install."],
     },
   },
   {
@@ -583,6 +775,70 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
     },
   },
   {
+    match: (p) => p === "/admin/licence",
+    page: {
+      title: "Licence & support",
+      summary: "Your licence, this copy's version, updates and support. Only admins see this page.",
+      topics: [
+        {
+          title: "Adding your licence",
+          points: [
+            "Paste the licence key from your supplier (it starts with TTL1.), click Check key to see what it covers, then Install licence.",
+            "Use Replace licence when you renew, and Remove to go back to evaluation mode.",
+            "Without a licence the copy runs as an evaluation. Everything works.",
+          ],
+        },
+        {
+          title: "How licensing works",
+          points: [
+            "The key is verified on your own server. Nothing is sent anywhere, and there's no remote switch.",
+            "The app never locks you out of your data. If a licence expires, admins see a reminder to renew for updates and support, and everyone keeps working.",
+            "Seats count every account that isn't disabled. When all seats are in use, new people can't be added until you disable an account or get more seats.",
+            "A free licence is a full licence. A lifetime free licence never expires.",
+            "Unless your licence is locked to a web address, moving to another server or address needs no new key.",
+          ],
+        },
+        {
+          title: "Updates",
+          points: [
+            "Check for updates is off by default. When on, your server asks once a day which version is the latest and shows admins a notice when there's a newer one.",
+            "It's a plain request that sends nothing about you, your people or your data. Check now works even when the switch is off.",
+          ],
+        },
+        {
+          title: "Getting support",
+          body: [
+            "Download diagnostics saves a small file to attach to your support request: version, database type, which integrations are on, licence status and rough sizes. It has no names, emails, task titles, passwords or keys.",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    match: (p) => p === "/admin/licence/issue",
+    page: {
+      title: "Issue licences",
+      summary: "Create signed licence keys for clients. Only the product owner sees this page.",
+      topics: [
+        {
+          title: "Issuing",
+          points: [
+            "Fill in the company name, type, seats and expiry, then Preview. Issue asks for your password and shows the key once, with a Copy button.",
+            "Paid licences need an expiry date. Free licences can be left without one. A lifetime free licence is free, unlimited and never expires, and can't be revoked.",
+            "Lock to web address only if you need to. Without a lock, clients can move servers without a new key.",
+          ],
+        },
+        {
+          title: "Register",
+          points: [
+            "Every licence issued here is kept, encrypted. Search it, filter for free licences, Copy again, or Renew to prefill the form with the same terms.",
+            "Each issue is recorded in the audit log, without the key.",
+          ],
+        },
+      ],
+    },
+  },
+  {
     match: (p) => p === "/admin/audit",
     page: {
       title: "Audit log",
@@ -625,10 +881,10 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           ],
         },
         {
-          title: "Continue with Google or Microsoft",
+          title: "Continue with Google, Microsoft or your company account",
           points: [
-            "Shown only if your admin has turned on single sign-on.",
-            "It works for accounts that already exist here and whose email is verified. The email on your Google or Microsoft account must match the one you use here.",
+            "Shown only if your admin has turned on single sign-on. Your company's sign-in may be listed under its own name.",
+            "It works for accounts that already exist here and whose email is verified. The email on your company account must match the one you use here.",
             "It doesn't create accounts. New here? Create an account or ask an admin to invite you first.",
             "Your password still works too.",
           ],
@@ -697,6 +953,34 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
         },
       ],
       tips: ["No email? Check junk or spam for a message from tracker@wehelpdevs.com."],
+    },
+  },
+  {
+    match: (p) => p === "/setup" || p === "/setup/done",
+    page: {
+      title: "First-run setup",
+      summary: "Shown once, on a brand-new install with no accounts yet. It creates the first admin.",
+      topics: [
+        {
+          title: "The four steps",
+          points: [
+            "Site address: check the address people will use. It comes from APP_URL in the server settings; change it there and restart if it's wrong.",
+            "Admin account: your name, email and password. The setup code (if asked) is printed in the server log when the app starts.",
+            "Email: optional, in Admin → Integrations. Until it's set up, sign-up and reset codes are only printed in the server log.",
+            "Back up your key: copy the file that holds DATA_ENCRYPTION_KEY somewhere safe. Without it, encrypted content can't be recovered.",
+          ],
+        },
+        {
+          title: "Why no email code for the admin?",
+          body: [
+            "Email usually isn't configured yet on a new install, so the first admin is marked verified at setup. Everyone who joins later verifies by email or is invited.",
+          ],
+        },
+        {
+          title: "After setup",
+          body: ["Once an account exists, this page is gone for good. Sign in at /login."],
+        },
+      ],
     },
   },
 ];

@@ -1,0 +1,90 @@
+# Team Tracker + PostgreSQL on one server.
+#
+#   1. cp .env.example .env   and fill in APP_URL and POSTGRES_PASSWORD
+#   2. docker compose up -d --build
+#   3. docker compose logs app   → note the "First-run setup code"
+#   4. open APP_URL/setup
+#
+# Full guide: docs/self-hosting.md
+
+name: team-tracker
+
+services:
+  app:
+    build: .
+    image: team-tracker:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # The bundled database below (no TLS needed inside the private Docker network).
+      # To use your own PostgreSQL instead, set DATABASE_URL in .env and remove
+      # this line, the `depends_on` block and the `db` service.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tracker}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-tracker}
+      DATABASE_SSL: disable
+    ports:
+      # Only reachable from this machine: put a reverse proxy with HTTPS in front
+      # (see the Caddy example at the bottom). Change to "3000:3000" only for testing.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      # Generated secrets (secrets.env) and pre-migration backups (backups/).
+      - app-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    stop_grace_period: 30s
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-tracker}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    # Not published to the host: only the app can reach it.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ── HTTPS with Caddy (automatic Let's Encrypt certificates) ────────────────
+  # Uncomment, point your DNS name at this server, open ports 80 and 443,
+  # create a file named Caddyfile next to this one containing:
+  #
+  #   tracker.example.com {
+  #       reverse_proxy app:3000 {
+  #           # Overwrite (never append) client IP headers: rate limits use them.
+  #           header_up X-Real-IP {remote_host}
+  #           header_up X-Forwarded-For {remote_host}
+  #       }
+  #   }
+  #
+  # and set APP_URL=https://tracker.example.com in .env.
+  #
+  # caddy:
+  #   image: caddy:2
+  #   restart: unless-stopped
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #     - "443:443/udp"
+  #   volumes:
+  #     - ./Caddyfile:/etc/caddy/Caddyfile:ro
+  #     - caddy-data:/data
+  #     - caddy-config:/config
+  #   depends_on:
+  #     - app
+
+volumes:
+  app-data:
+  db-data:
+  # caddy-data:
+  # caddy-config:

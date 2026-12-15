@@ -9,6 +9,7 @@ import { issueCode } from "@/lib/codes";
 import { destroyAllSessions } from "@/lib/session";
 import { audit } from "@/lib/audit";
 import { saveSettings } from "@/lib/settings";
+import { canAddUser } from "@/lib/license";
 import type { ActionResult } from "./work";
 
 const changed = () => revalidatePath("/", "layout");
@@ -36,6 +37,8 @@ export async function inviteUser(input: { name: string; email: string; role: "ad
 
   const [exists] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, parsed.data.email));
   if (exists) return fail("Someone with that email already has an account.");
+  const seat = await canAddUser();
+  if (!seat.ok) return fail(seat.error);
 
   const [user] = await db.insert(schema.users).values({ ...parsed.data, timezone: admin.timezone }).returning();
   const sent = await issueCode(user, "reset_password", { invite: true });
@@ -77,6 +80,15 @@ export async function updateUser(
   if ((p.data.role === "member" || p.data.status === "disabled") && (await otherActiveAdmins(id)) === 0) {
     const [target] = await db.select({ role: schema.users.role }).from(schema.users).where(eq(schema.users.id, id));
     if (target?.role === "admin") return fail("There must always be at least one active admin.");
+  }
+
+  if (p.data.status === "active") {
+    // Re-enabling a disabled account takes a licence seat again.
+    const [target] = await db.select({ status: schema.users.status }).from(schema.users).where(eq(schema.users.id, id));
+    if (target?.status === "disabled") {
+      const seat = await canAddUser();
+      if (!seat.ok) return fail(seat.error);
+    }
   }
 
   await db.update(schema.users).set(p.data).where(eq(schema.users.id, id));

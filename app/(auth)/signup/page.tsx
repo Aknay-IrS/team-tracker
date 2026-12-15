@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { SignupForm } from "@/components/auth/forms";
 import { AuthHeading, FormSkeleton } from "@/components/auth/auth-card";
+import { needsSetup } from "@/app/setup/state";
 
 export const metadata: Metadata = { title: "Create account" };
 
@@ -24,5 +25,6 @@ export default function SignupPage() {
 
 async function SignupGate() {
   if (await getCurrentUser()) redirect("/dashboard");
+  if (await needsSetup()) redirect("/setup"); // brand-new install: the first admin is created there
   return <SignupForm />;
 }

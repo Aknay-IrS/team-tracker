@@ -14,6 +14,7 @@ import { PROJECT_COLORS } from "@/lib/constants";
 import { allocateTaskNumber, PROJECT_KEY_RE, suggestProjectKey } from "@/lib/keys";
 import { recordActivity, type ActivityData, type ActivityKind } from "@/lib/activity";
 import { watch } from "@/lib/notify";
+import { emitProjectCreated, emitTasksDeleted } from "@/lib/webhooks/activity";
 
 export type ActionResult = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -229,6 +230,7 @@ export async function deleteTasks(ids: string[]): Promise<ActionResult> {
   const allowed: string[] = [];
   for (const id of list.data) if (await canDeleteTask(user, id)) allowed.push(id);
   if (!allowed.length) return fail("You can only delete tasks you created or in projects you manage.");
+  await emitTasksDeleted(allowed, user.id); // webhook snapshot, taken before the rows are gone
   await db.delete(schema.tasks).where(inArray(schema.tasks.id, allowed));
   await audit(user.id, "task.delete", undefined, `${allowed.length} task(s)`);
   changed();
@@ -354,6 +356,7 @@ export async function saveProject(input: ProjectInput): Promise<ActionResult> {
       throw err;
     }
     await audit(user.id, "project.create", { type: "project", id });
+    emitProjectCreated(id, user.id);
   }
 
   // Sync membership (the owner is always a member).

@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "./db";
 import { readSession } from "./session";
 import { syncDbConfig } from "./db/external";
+import { apiActor } from "./api/context";
 import type { Role } from "./db/schema";
 
 export type CurrentUser = {
@@ -21,6 +22,9 @@ export type CurrentUser = {
  * for this request (deduplicated per render with React `cache`).
  */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  // Public API requests (personal token, already verified in lib/api/auth.ts).
+  const api = apiActor();
+  if (api) return api;
   await syncDbConfig(); // bring-your-own database routing (cached 30 s)
   const session = await readSession();
   if (!session) return null;

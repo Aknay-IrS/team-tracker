@@ -55,6 +55,14 @@ export const users = pgTable("users", {
   emailMentions: boolean("email_mentions").notNull().default(true),
   /** Daily digest of unread notifications. */
   emailDigest: boolean("email_digest").notNull().default(true),
+  /** Reminders (due soon, overdue, check-in nudges) by email. */
+  emailReminders: boolean("email_reminders").notNull().default(true),
+  /** Phone/browser push notifications (when the person has subscribed a device). */
+  notifyPush: boolean("notify_push").notNull().default(true),
+  /** Personal chat messages (Slack / Teams / Google Chat) when the workspace has a chat app set up. */
+  notifyChat: boolean("notify_chat").notNull().default(true),
+  /** Local hour (0-23, in the person's time zone) for daily reminders. */
+  reminderHour: integer("reminder_hour").notNull().default(9),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -513,6 +521,146 @@ export const importFileChunks = pgTable(
   (t) => [primaryKey({ columns: [t.fileId, t.idx] })],
 );
 
+
+/* ─── Platform: push, chat, reminders, API, webhooks (0004) ──────────────── */
+
+/** Web Push subscriptions, one per browser/device. */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(), // encrypted, context "push:<id>:auth"
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("push_endpoint_uq").on(t.endpoint), index("push_user_idx").on(t.userId)],
+);
+
+/** Channel posts to Slack / Microsoft Teams (Workflows) / Google Chat via incoming webhooks. */
+export const chatChannels = pgTable(
+  "chat_channels",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind").notNull(), // "slack" | "teams" | "gchat"
+    name: text("name").notNull(), // encrypted, context "chat_channel:<id>:name"
+    url: text("url").notNull(), // encrypted, context "chat_channel:<id>:url"
+    /** null = whole workspace. */
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    /** JSON array of event names this channel receives. */
+    events: text("events").notNull().default("[]"),
+    active: boolean("active").notNull().default(true),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    lastStatus: integer("last_status"),
+    lastError: text("last_error"),
+    lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("chat_channels_project_idx").on(t.projectId)],
+);
+
+/** A person's identity in a chat app, for personal messages (Slack user id, Teams conversation reference, Google Chat DM space). */
+export const chatUserLinks = pgTable(
+  "chat_user_links",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(), // "slack" | "teams" | "gchat"
+    /** Encrypted JSON with whatever the provider needs to reach the person; context "chat_link:<userId>:<provider>". */
+    ref: text("ref").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.provider] })],
+);
+
+/** Dedupe log so each reminder is sent once per period. */
+export const remindersSent = pgTable(
+  "reminders_sent",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    taskId: uuid("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(), // "due_tomorrow" | "due_today" | "overdue" | "checkin" | "standup"
+    periodKey: text("period_key").notNull(), // e.g. "2026-12-15" or "2026-W51"
+    /** taskId, or "" for reminders not about one task (stand-up). Part of the dedupe key (NULLs would never collide). */
+    subject: text("subject").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("reminders_sent_uq").on(t.userId, t.kind, t.periodKey, t.subject)],
+);
+
+/** Personal API tokens for the public REST API. Only a hash is stored. */
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(), // encrypted, context "api_token:<id>:name"
+    /** Shown to help identify a token, e.g. "tt_ab12". */
+    prefix: text("prefix").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    /** JSON array, e.g. ["read","write"]. */
+    scopes: text("scopes").notNull().default('["read"]'),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("api_tokens_hash_uq").on(t.tokenHash), index("api_tokens_user_idx").on(t.userId)],
+);
+
+/** Outgoing webhooks (admin-configured), signed with HMAC. */
+export const webhooks = pgTable(
+  "webhooks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(), // encrypted, context "webhook:<id>:name"
+    url: text("url").notNull(), // encrypted, context "webhook:<id>:url"
+    secret: text("secret").notNull(), // encrypted, context "webhook:<id>:secret"
+    /** JSON array of event names, e.g. ["task.created","task.updated"]. */
+    events: text("events").notNull().default("[]"),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    active: boolean("active").notNull().default(true),
+    failureCount: integer("failure_count").notNull().default(0),
+    lastStatus: integer("last_status"),
+    lastDeliveryAt: timestamp("last_delivery_at", { withTimezone: true }),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("webhooks_project_idx").on(t.projectId)],
+);
+
+export const webhookDeliveries = pgTable(
+  "webhook_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    webhookId: uuid("webhook_id")
+      .notNull()
+      .references(() => webhooks.id, { onDelete: "cascade" }),
+    event: text("event").notNull(),
+    payload: text("payload").notNull(), // encrypted JSON, context "webhook_delivery:<id>:payload"
+    status: text("status").notNull().default("pending"), // pending | delivered | failed
+    attempts: integer("attempts").notNull().default(0),
+    responseStatus: integer("response_status"),
+    error: text("error"),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt), index("webhook_deliveries_hook_idx").on(t.webhookId, t.createdAt)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
@@ -537,3 +685,7 @@ export type TimeEntry = typeof timeEntries.$inferSelect;
 export type Attachment = typeof attachments.$inferSelect;
 export type ImportRun = typeof importRuns.$inferSelect;
 export type ImportItem = typeof importItems.$inferSelect;
+export type PushSubscription = typeof pushSubscriptions.$inferSelect;
+export type ChatChannel = typeof chatChannels.$inferSelect;
+export type ApiToken = typeof apiTokens.$inferSelect;
+export type Webhook = typeof webhooks.$inferSelect;

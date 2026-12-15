@@ -7,6 +7,7 @@ import type { CurrentUser } from "./auth";
 import { CADENCE_LABEL, PRIORITY_LABEL, PROJECT_STATUS_LABEL, STATUS_LABEL, type ExportFormat } from "./constants";
 import { periodsBetween } from "./periods";
 import { appName } from "./env";
+import { brandLogoForPdf, getBrand } from "./brand";
 
 export type ExportOptions = {
   format: ExportFormat;
@@ -196,8 +197,10 @@ async function toPdf(r: Report): Promise<Buffer> {
   const W = doc.internal.pageSize.getWidth();
   const brand: [number, number, number] = [59, 47, 166];
 
+  const [workspace, logo] = await Promise.all([getBrand(), brandLogoForPdf()]);
+  if (logo) doc.addImage(logo.dataUrl, "PNG", W - 40 - logo.w, 30, logo.w, logo.h);
   doc.setFont("helvetica", "bold").setFontSize(20).setTextColor(28, 28, 36);
-  doc.text(`${appName()} report`, 40, 52);
+  doc.text(`${workspace.name} report`, 40, 52);
   doc.setFont("helvetica", "normal").setFontSize(10).setTextColor(110, 110, 128);
   doc.text(
     `Generated ${r.generatedAt.toUTCString()} by ${r.generatedBy}  ·  Check-in window ${r.options.from} → ${r.options.to}`,

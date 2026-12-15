@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { CheckIcon, CopyIcon, KeyRoundIcon, ShieldCheckIcon } from "lucide-react";
+import { KeyRoundIcon, ShieldCheckIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -10,10 +10,12 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { SettingsFooter } from "@/components/settings/settings-section";
 import { SsoLogo } from "@/components/auth/sso-logos";
-import { cn } from "@/lib/utils";
 import { checkSsoProvider, saveSsoSettings } from "@/app/actions/sso";
-import { ssoLabel, type SsoProviderId, type SsoProviderInput, type SsoProviderView, type SsoView } from "@/lib/sso/types";
+import { ssoLabel, type BuiltinOidcId, type SsoProviderInput, type SsoProviderView, type SsoView } from "@/lib/sso/types";
 import { usePasswordConfirm } from "./password-confirm";
+import { CheckResult, CopyField, StatusBadge } from "./sso-shared";
+import { CustomOidcSection } from "./sso-oidc";
+import { SamlSection } from "./sso-saml";
 
 const initialInput = (v: SsoProviderView): SsoProviderInput => ({
   enabled: v.enabled,
@@ -24,7 +26,7 @@ const initialInput = (v: SsoProviderView): SsoProviderInput => ({
   devIssuer: v.devIssuer,
 });
 
-const STEPS: Record<SsoProviderId, React.ReactNode[]> = {
+const STEPS: Record<BuiltinOidcId, React.ReactNode[]> = {
   google: [
     <>
       In Google Cloud Console, open <strong>APIs &amp; Services → OAuth consent screen</strong>. If you use Google Workspace,
@@ -64,8 +66,9 @@ export function SsoCard({ view }: { view: SsoView }) {
           Single sign-on
         </CardTitle>
         <CardDescription>
-          Let people who already have a verified account sign in with their company Google or Microsoft account. It never
-          creates accounts, and disabled or unverified accounts still can&apos;t sign in.
+          Let people who already have a verified account sign in with their company account: Google, Microsoft, any OpenID
+          Connect provider (Okta, Auth0, Keycloak and others) or SAML 2.0 (ADFS, Shibboleth and others). It never creates
+          accounts, and disabled or unverified accounts still can&apos;t sign in.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-6 pt-6 pb-6">
@@ -77,35 +80,10 @@ export function SsoCard({ view }: { view: SsoView }) {
             onSaved={setCurrent}
           />
         ))}
+        <CustomOidcSection key={`oidc-${current.updatedAt ?? ""}`} view={current.oidc} onSaved={setCurrent} />
+        <SamlSection key={`saml-${current.updatedAt ?? ""}`} view={current.saml} onSaved={setCurrent} />
       </CardContent>
     </Card>
-  );
-}
-
-function CopyField({ id, value }: { id: string; value: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="flex gap-2">
-      <Input id={id} value={value} readOnly className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="h-9 shrink-0"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(value);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          } catch {
-            toast.error("Couldn't copy. Select the text and copy it instead.");
-          }
-        }}
-      >
-        {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
-        {copied ? "Copied" : "Copy"}
-      </Button>
-    </div>
   );
 }
 
@@ -157,9 +135,6 @@ function ProviderSection({
     });
   }
 
-  const status = view.active
-    ? { tone: "ok", text: view.source === "env" ? "On (from environment)" : "On" }
-    : { tone: "muted", text: "Off" };
 
   return (
     <section aria-labelledby={f("title")} className="overflow-hidden rounded-lg border">
@@ -170,14 +145,7 @@ function ProviderSection({
             <h3 id={f("title")} className="text-sm font-semibold">
               {id === "google" ? "Google" : "Microsoft (Entra ID / Microsoft 365)"}
             </h3>
-            <span
-              className={cn(
-                "rounded-[4px] px-1.5 py-0.5 text-[11px] font-medium",
-                status.tone === "ok" ? "bg-success/10 text-success" : "bg-muted text-muted-foreground",
-              )}
-            >
-              {status.text}
-            </span>
+            <StatusBadge active={view.active} text={view.active ? (view.source === "env" ? "On (from environment)" : "On") : "Off"} />
             <label htmlFor={f("enabled")} className="ml-auto flex items-center gap-2 text-sm">
               Enabled
               <Switch id={f("enabled")} checked={input.enabled} onCheckedChange={(v) => set({ enabled: v })} />
@@ -186,7 +154,7 @@ function ProviderSection({
 
           <Field>
             <FieldLabel htmlFor={f("redirect")}>Redirect URI</FieldLabel>
-            <CopyField id={f("redirect")} value={view.redirectUri} />
+            <CopyField id={f("redirect")} value={view.redirectUri} label="redirect URI" />
             <FieldDescription className="text-xs">
               Paste this exactly into {id === "google" ? "Google Cloud Console" : "your Microsoft Entra app registration"}.
             </FieldDescription>
@@ -292,17 +260,7 @@ function ProviderSection({
             <p className="text-xs text-muted-foreground">
               Checks the values above and that {label} can be reached. A real sign-in is the only full test.
             </p>
-            {result && (
-              <p
-                role={result.ok ? "status" : "alert"}
-                className={cn(
-                  "rounded-md border px-3 py-2 text-sm break-words",
-                  result.ok ? "border-success/30 bg-success/5" : "border-destructive/30 bg-destructive/5 text-destructive",
-                )}
-              >
-                {result.text}
-              </p>
-            )}
+            <CheckResult result={result} />
           </div>
         </div>
         <SettingsFooter hint={dirty ? "You have unsaved changes." : "The client secret is stored encrypted and never shown again."}>

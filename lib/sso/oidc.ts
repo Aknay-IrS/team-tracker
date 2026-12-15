@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createRemoteJWKSet, errors as joseErrors, jwtVerify, type JWTPayload } from "jose";
 import { devOverrideAllowed, type ResolvedProvider } from "./config";
-import type { SsoProviderId } from "./types";
+import { outboundUrlError, urlShapeError } from "./net";
 
 /*
  * OpenID Connect authorization-code flow with PKCE (S256), state and nonce,
@@ -55,8 +55,10 @@ export function safeEqualStr(a: string, b: string) {
   return ab.length === bb.length && timingSafeEqual(ab, bb);
 }
 
-function endpointOk(url: unknown, issuer: string): url is string {
+function endpointOk(url: unknown, issuer: string, custom: boolean): url is string {
   if (typeof url !== "string") return false;
+  // Custom issuers: https (or http://localhost in development); hosts are checked separately.
+  if (custom) return urlShapeError(url) === null;
   try {
     const u = new URL(url);
     if (u.protocol === "https:") return true;
@@ -69,19 +71,25 @@ function endpointOk(url: unknown, issuer: string): url is string {
 
 /**
  * Fetches and validates `${issuer}/.well-known/openid-configuration` (cached for
- * an hour; failures for 30 s). `issuer` is always a fixed Google / Microsoft URL
- * (tenant id is GUID-validated), or a dev-only override, so this is not an SSRF
- * vector.
+ * an hour; failures for 30 s). For Google / Microsoft `issuer` is a fixed URL
+ * (tenant id is GUID-validated) or a dev-only override. A custom provider's
+ * issuer is admin-entered, so (`custom`) the issuer and every endpoint in the
+ * document must pass the outbound host policy (no link-local / metadata
+ * addresses; private networks allowed for on-prem servers).
  */
-export async function discover(issuer: string, opts?: { fresh?: boolean }): Promise<Discovery> {
-  const hit = discoveryCache.get(issuer);
+export async function discover(issuer: string, opts?: { fresh?: boolean; custom?: boolean }): Promise<Discovery> {
+  const custom = !!opts?.custom;
+  const cacheKey = `${custom ? "c" : "b"}|${issuer}`;
+  const hit = discoveryCache.get(cacheKey);
   const ttl = hit?.value ? DISCOVERY_TTL_MS : DISCOVERY_FAIL_TTL_MS;
   if (!opts?.fresh && hit && Date.now() - hit.at < ttl) {
     if (hit.value) return hit.value;
     throw new SsoError(hit.error ?? "discovery_failed", "unavailable");
   }
   try {
-    const res = await fetch(`${issuer}/.well-known/openid-configuration`, {
+    if (custom && (await outboundUrlError(issuer))) throw new SsoError("discovery_issuer_not_allowed", "unavailable");
+    // OIDC Discovery §4: strip a trailing slash (Auth0's issuer has one) before appending.
+    const res = await fetch(`${issuer.replace(/\/+$/, "")}/.well-known/openid-configuration`, {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       headers: { accept: "application/json" },
       cache: "no-store",
@@ -91,7 +99,14 @@ export async function discover(issuer: string, opts?: { fresh?: boolean }): Prom
     const doc = (await res.json()) as Partial<Discovery>;
     if (doc.issuer !== issuer) throw new SsoError("discovery_issuer_mismatch", "unavailable");
     for (const k of ["authorization_endpoint", "token_endpoint", "jwks_uri"] as const) {
-      if (!endpointOk(doc[k], issuer)) throw new SsoError(`discovery_bad_${k}`, "unavailable");
+      if (!endpointOk(doc[k], issuer, custom)) throw new SsoError(`discovery_bad_${k}`, "unavailable");
+    }
+    if (custom) {
+      // The server itself calls the token endpoint and JWKS; the browser goes to the authorization endpoint.
+      const hosts = new Set([doc.token_endpoint!, doc.jwks_uri!, doc.authorization_endpoint!].map((u) => new URL(u).origin));
+      for (const origin of hosts) {
+        if (await outboundUrlError(origin)) throw new SsoError("discovery_endpoint_not_allowed", "unavailable");
+      }
     }
     const value: Discovery = {
       issuer: doc.issuer,
@@ -99,11 +114,11 @@ export async function discover(issuer: string, opts?: { fresh?: boolean }): Prom
       token_endpoint: doc.token_endpoint!,
       jwks_uri: doc.jwks_uri!,
     };
-    discoveryCache.set(issuer, { at: Date.now(), value });
+    discoveryCache.set(cacheKey, { at: Date.now(), value });
     return value;
   } catch (err) {
     const reason = err instanceof SsoError ? err.reason : "discovery_unreachable";
-    discoveryCache.set(issuer, { at: Date.now(), value: null, error: reason });
+    discoveryCache.set(cacheKey, { at: Date.now(), value: null, error: reason });
     throw new SsoError(reason, "unavailable");
   }
 }
@@ -128,17 +143,20 @@ export function authorizationUrl(
   const q = u.searchParams;
   q.set("client_id", p.clientId);
   q.set("response_type", "code");
-  q.set("scope", "openid email profile");
+  q.set("scope", p.scopes);
   q.set("redirect_uri", a.redirectUri);
   q.set("state", a.state);
   q.set("nonce", a.nonce);
   q.set("code_challenge", pkceChallenge(a.verifier));
   q.set("code_challenge_method", "S256");
-  q.set("prompt", "select_account");
+  // Not every custom provider supports prompt=select_account (some reject unknown values).
+  if (!p.custom) q.set("prompt", "select_account");
   // Hint only (the user can still pick another account); enforced on the token.
   if (p.id === "google" && p.allowedDomains.length === 1) q.set("hd", p.allowedDomains[0]);
   return u.toString();
 }
+
+const formEncode = (v: string) => new URLSearchParams({ v }).toString().slice(2);
 
 /** Server-side code exchange with the client secret. Returns the raw ID token. */
 export async function exchangeCode(
@@ -150,13 +168,19 @@ export async function exchangeCode(
   try {
     res = await fetch(d.token_endpoint, {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        accept: "application/json",
+        // RFC 6749 §2.3.1: id and secret are form-encoded before Basic encoding.
+        ...(p.tokenAuth === "client_secret_basic"
+          ? { authorization: `Basic ${Buffer.from(`${formEncode(p.clientId)}:${formEncode(p.clientSecret)}`).toString("base64")}` }
+          : {}),
+      },
       body: new URLSearchParams({
         grant_type: "authorization_code",
         code: a.code,
         redirect_uri: a.redirectUri,
-        client_id: p.clientId,
-        client_secret: p.clientSecret,
+        ...(p.tokenAuth === "client_secret_basic" ? {} : { client_id: p.clientId, client_secret: p.clientSecret }),
         code_verifier: a.verifier,
       }),
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
@@ -179,6 +203,7 @@ export async function exchangeCode(
   return body.id_token;
 }
 
+const CUSTOM_ALGS = ["RS256", "ES256", "PS256", "RS384", "RS512", "ES384"];
 const EMAILISH = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1);
 
@@ -193,7 +218,9 @@ export async function verifyIdToken(p: ResolvedProvider, d: Discovery, idToken: 
       // Google documents both forms of its issuer.
       issuer: p.issuer === "https://accounts.google.com" ? [p.issuer, "accounts.google.com"] : p.issuer,
       audience: p.clientId,
-      algorithms: ["RS256"],
+      // Asymmetric algorithms only (never "none" or HMAC). Custom providers commonly use
+      // RS256 (Okta, Auth0, Keycloak) or ES256 (e.g. Keycloak / Authentik when configured).
+      algorithms: p.custom ? CUSTOM_ALGS : ["RS256"],
       clockTolerance: CLOCK_SKEW_S,
       maxTokenAge: MAX_TOKEN_AGE, // also makes `iat` required
       requiredClaims: ["exp", "iat", "sub", "nonce"],
@@ -210,7 +237,20 @@ export async function verifyIdToken(p: ResolvedProvider, d: Discovery, idToken: 
   // With several audiences, the authorised party must be us.
   if (Array.isArray(claims.aud) && claims.aud.length > 1 && claims.azp !== p.clientId) throw new SsoError("token_bad_azp");
 
-  return p.id === "google" ? googleEmail(p, claims) : microsoftEmail(p, claims);
+  if (p.id === "google") return googleEmail(p, claims);
+  if (p.id === "microsoft") return microsoftEmail(p, claims);
+  return customEmail(p, claims);
+}
+
+function customEmail(p: ResolvedProvider, c: JWTPayload): string {
+  // A custom provider's `email` is only as trustworthy as that provider's own
+  // checks, so the admin must list the domains it is allowed to vouch for, and
+  // by default it must also say it verified the address.
+  const email = typeof c.email === "string" ? c.email.trim().toLowerCase() : "";
+  if (!EMAILISH.test(email)) throw new SsoError("no_email");
+  if (p.requireEmailVerified && c.email_verified !== true) throw new SsoError("email_not_verified");
+  if (!p.allowedDomains.length || !p.allowedDomains.includes(domainOf(email))) throw new SsoError("domain_not_allowed");
+  return email;
 }
 
 function googleEmail(p: ResolvedProvider, c: JWTPayload): string {
@@ -250,13 +290,34 @@ function microsoftEmail(p: ResolvedProvider, c: JWTPayload): string {
 }
 
 /** For the admin "Check" button: is the provider's discovery document reachable and sane? */
-export async function checkDiscovery(id: SsoProviderId, issuer: string): Promise<{ ok: true; issuer: string } | { ok: false; error: string }> {
+export async function checkDiscovery(
+  id: ResolvedProvider["id"],
+  issuer: string,
+  name: string,
+): Promise<{ ok: true; issuer: string } | { ok: false; error: string }> {
+  const custom = id === "oidc";
+  if (custom) {
+    const bad = await outboundUrlError(issuer, "The issuer URL");
+    if (bad) return { ok: false, error: bad };
+  }
   try {
-    const d = await discover(issuer, { fresh: true });
+    const d = await discover(issuer, { fresh: true, custom });
     return { ok: true, issuer: d.issuer };
   } catch (err) {
     const reason = err instanceof SsoError ? err.reason : "unknown";
-    const name = id === "google" ? "Google" : "Microsoft";
+    if (custom) {
+      if (reason === "discovery_issuer_mismatch") {
+        return { ok: false, error: "The discovery document names a different issuer. Copy the issuer URL exactly as your provider shows it (check the trailing slash)." };
+      }
+      if (reason.startsWith("discovery_http_")) {
+        return { ok: false, error: `No OpenID configuration at ${issuer.replace(/\/+$/, "")}/.well-known/openid-configuration (${reason.slice(10).replace("_", " ")}).` };
+      }
+      if (reason === "discovery_unreachable") return { ok: false, error: `Couldn't reach ${issuer} from the server.` };
+      if (reason === "discovery_endpoint_not_allowed" || reason.startsWith("discovery_bad_")) {
+        return { ok: false, error: `The provider's endpoints aren't allowed (they must use https and a reachable, non-internal host): ${reason}.` };
+      }
+      return { ok: false, error: `${name}'s sign-in configuration looks wrong (${reason}).` };
+    }
     if (reason === "discovery_http_400" || reason === "discovery_http_404") {
       return { ok: false, error: `${name} didn't recognise this configuration${id === "microsoft" ? " (check the Directory (tenant) ID)" : ""}.` };
     }

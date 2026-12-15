@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { db, schema } from "./db";
 import { decrypt, encrypt } from "./crypto";
 import { onActivity } from "./notify";
+import { emitActivityWebhooks } from "./webhooks/activity";
 
 export type ActivityKind =
   | "created"
@@ -80,6 +81,7 @@ export async function recordActivity(input: {
     } catch (err) {
       console.error("[activity] onActivity failed", err);
     }
+    emitActivityWebhooks(event); // outgoing webhooks (fire-and-forget, after the response)
     return event;
   } catch (err) {
     console.error("[activity] failed to record", input.kind, err);

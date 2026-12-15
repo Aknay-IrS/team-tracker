@@ -15,6 +15,7 @@ import { getSettings } from "@/lib/settings";
 import { isValidTimezone } from "@/lib/periods";
 import { randomToken, sha256, safeEqualHex } from "@/lib/crypto";
 import { ipAllowed, TOO_MANY } from "@/lib/rate-limit";
+import { canAddUser } from "@/lib/license";
 
 export type FormState =
   | {
@@ -106,6 +107,11 @@ export async function signup(_: FormState, fd: FormData): Promise<FormState> {
       } catch {}
     }
     redirect(verifyUrl(parsed.data.email));
+  }
+
+  if (!isFirstUser) {
+    const seat = await canAddUser();
+    if (!seat.ok) return { error: "This workspace has reached its licence limit. Ask an administrator to free up a seat.", fields };
   }
 
   const tz = str(fd, "timezone", 100);

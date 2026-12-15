@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
   // rendering, and all app pages are per-user anyway. (Cache Components' static
   // shells cannot carry a per-request nonce, so it is deliberately left off.)
   poweredByHeader: false,
+  // Self-hosted Docker image: a minimal server in .next/standalone (see
+  // Dockerfile, which sets BUILD_STANDALONE=1). Vercel builds don't set it and
+  // keep their usual output.
+  ...(process.env.BUILD_STANDALONE === "1" ? { output: "standalone" as const } : {}),
   // Native / WASM packages stay out of the server bundle.
   serverExternalPackages: ["@node-rs/argon2", "@electric-sql/pglite", "exceljs", "jspdf", "jspdf-autotable"],
   experimental: {
@@ -32,7 +36,11 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Workspace logo/icon are public PNGs we re-encode ourselves; email clients load them cross-origin.
+      { source: "/api/brand/:path*", headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }] },
+    ];
   },
 };
 

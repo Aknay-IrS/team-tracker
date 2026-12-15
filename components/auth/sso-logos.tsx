@@ -1,3 +1,4 @@
+import { Building2Icon, KeyRoundIcon } from "lucide-react";
 import type { SsoProviderId } from "@/lib/sso/types";
 
 export function GoogleLogo({ className }: { className?: string }) {
@@ -22,6 +23,10 @@ export function MicrosoftLogo({ className }: { className?: string }) {
   );
 }
 
+/** Brand logos for Google / Microsoft; neutral icons for a custom OpenID Connect or SAML provider. */
 export function SsoLogo({ id, className }: { id: SsoProviderId; className?: string }) {
-  return id === "google" ? <GoogleLogo className={className} /> : <MicrosoftLogo className={className} />;
+  if (id === "google") return <GoogleLogo className={className} />;
+  if (id === "microsoft") return <MicrosoftLogo className={className} />;
+  const Icon = id === "saml" ? Building2Icon : KeyRoundIcon;
+  return <Icon className={["text-muted-foreground", className].filter(Boolean).join(" ")} aria-hidden focusable="false" />;
 }
