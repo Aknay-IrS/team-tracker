@@ -94,6 +94,8 @@ const BASE_FIELDS = [
   "resolutiondate",
   "issuetype",
   "parent",
+  "timeoriginalestimate",
+  "timeestimate",
   "subtasks",
   "issuelinks",
   "attachment",
@@ -307,6 +309,12 @@ export function createJiraCloudAdapter(config: JiraConfig): SourceAdapter {
         break;
       }
     }
+    if (type?.name) out.issueType = type.name;
+    // Jira keeps estimates in seconds.
+    const est = toNumber(f.timeoriginalestimate);
+    if (est !== undefined && est >= 0) out.estimateMinutes = Math.round(est / 60);
+    const left = toNumber(f.timeestimate);
+    if (left !== undefined && left >= 0) out.remainingMinutes = Math.round(left / 60);
     if (isEpicType(type)) out.isEpic = true;
     const parent = f.parent;
     if (parent?.key) {

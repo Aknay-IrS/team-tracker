@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ReportControls } from "@/components/reports/report-controls";
 import { WeeklyReportView } from "@/components/reports/weekly-report";
+import { EffortReportView } from "@/components/reports/effort-report";
+import { buildEffortReport } from "@/lib/effort-report";
 import { requireUser } from "@/lib/auth";
 import { listProjects } from "@/lib/data";
 import { buildWeeklyReport, isDayKey, mondayOf, rangeLabel, weeklyReportText } from "@/lib/reports";
@@ -19,7 +21,7 @@ export default function Page(props: PageProps<"/reports">) {
     <>
       <PageHeader
         title="Reports"
-        description="Weekly project reports: done, in progress, blocked, hours and goals."
+        description="Weekly project reports, effort against estimates, and burndown charts."
         className="print:hidden"
       />
       <Suspense fallback={<ReportSkeleton />}>
@@ -57,6 +59,25 @@ async function Content({ searchParams }: { searchParams: PageProps<"/reports">["
     projects.find((p) => p.ownerId === user.id && p.status === "active") ??
     projects.find((p) => p.status === "active") ??
     projects[0];
+  const view = one("view") === "effort" ? "effort" : "weekly";
+  const options = projects.map((p) => ({ id: p.id, key: p.key, name: p.name, color: p.color }));
+  const tabs = <ReportTabs view={view} projectId={project.id} />;
+
+  if (view === "effort") {
+    const unit = one("unit");
+    const effort = await buildEffortReport(user, project.id, {
+      cycleId: one("cycle") || null,
+      unit: unit === "hours" || unit === "points" ? unit : null,
+    });
+    if (!effort) return <EmptyState icon={FileBarChartIcon} title="Report unavailable" description="You don't have access to this project." />;
+    return (
+      <div className="space-y-6">
+        {tabs}
+        <EffortReportView report={effort} projects={options} />
+      </div>
+    );
+  }
+
   const currentWeek = mondayOf(dayKey(new Date(), user.timezone));
   const week = isDayKey(one("week")) ? mondayOf(one("week")) : currentWeek;
 
@@ -65,8 +86,9 @@ async function Content({ searchParams }: { searchParams: PageProps<"/reports">["
 
   return (
     <div className="space-y-6">
+      {tabs}
       <ReportControls
-        projects={projects.map((p) => ({ id: p.id, key: p.key, name: p.name, color: p.color }))}
+        projects={options}
         projectId={project.id}
         week={week}
         weekLabel={rangeLabel(report.week.from, report.week.to)}
@@ -88,5 +110,27 @@ function ReportSkeleton() {
         <Skeleton className="h-96 rounded-lg" />
       </div>
     </div>
+  );
+}
+
+function ReportTabs({ view, projectId }: { view: "weekly" | "effort"; projectId: string }) {
+  const tab = (id: "weekly" | "effort", label: string) => (
+    <Link
+      href={id === "weekly" ? `/reports?project=${projectId}` : `/reports?view=effort&project=${projectId}`}
+      aria-current={view === id ? "page" : undefined}
+      className={
+        view === id
+          ? "rounded-md bg-background px-3 py-1.5 text-sm font-medium shadow-xs"
+          : "rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+      }
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <nav aria-label="Report type" className="inline-flex rounded-lg bg-muted p-1 print:hidden">
+      {tab("weekly", "Weekly report")}
+      {tab("effort", "Effort and burndown")}
+    </nav>
   );
 }

@@ -3,7 +3,9 @@ import { and, asc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { db, schema } from "./db";
 import { decrypt, decryptOpt } from "./crypto";
 import type { CurrentUser } from "./auth";
-import type { CycleStatus, GoalStatus, Priority, TaskSize, TaskStatus } from "./db/schema";
+import type { BurndownUnit, CycleStatus, GoalStatus, Priority, TaskSize, TaskStatus, TaskType } from "./db/schema";
+import { isEstimatedInPoints, pointsOf } from "./effort";
+import { placeTasks } from "./effort-data";
 import { listTasks, type TaskView } from "./data";
 import { decodeActivityData, recordActivity } from "./activity";
 import { addDays, currentPeriods, dayKey, parseDay } from "./periods";
@@ -18,9 +20,7 @@ export const planCtx = {
 
 /* ─── Points ──────────────────────────────────────────────────────────────── */
 
-export const SIZE_POINTS: Record<TaskSize, number> = { s: 1, m: 2, l: 3 };
-/** S=1, M=2, L=3; unsized tasks count 0. */
-export const pointsOf = (size: TaskSize | null | undefined) => (size ? SIZE_POINTS[size] : 0);
+export { SIZE_POINTS, pointsOf } from "./effort";
 
 /* ─── Types handed to the UI ──────────────────────────────────────────────── */
 
@@ -29,6 +29,9 @@ export type PlanTask = {
   key: string;
   title: string;
   size: TaskSize | null;
+  type: TaskType;
+  points: number | null;
+  estimateMinutes: number | null;
   status: TaskStatus;
   priority: Priority;
   assigneeName: string | null;
@@ -59,7 +62,13 @@ export type CycleView = {
   stats: CycleStats;
 };
 
-export type BurndownPoint = { day: string; remaining: number };
+export type BurndownPoint = {
+  day: string;
+  /** Work left at the end of the day (today: right now). */
+  remaining: number;
+  /** Everything in the cycle at that moment, done or not (for the burnup). */
+  scope: number;
+};
 export type Burndown = {
   cycleId: string;
   startDate: string;
@@ -67,8 +76,11 @@ export type Burndown = {
   today: string;
   /** Committed scope now (done + remaining points): the ideal line starts here. */
   scope: number;
-  /** Remaining points at the end of each day, start → today (today = right now). */
+  /** Remaining work at the end of each day, start → today (today = right now). */
   actual: BurndownPoint[];
+  unit: BurndownUnit;
+  /** Committed tasks with no estimate in this unit (they count 0). */
+  unestimated: number;
 };
 
 export type BacklogData = {
@@ -108,15 +120,15 @@ export type GoalsData = {
 
 /* ─── Pure helpers ────────────────────────────────────────────────────────── */
 
-export function cycleStats(tasks: Pick<PlanTask, "size" | "status">[]): CycleStats {
+export function cycleStats(tasks: Pick<PlanTask, "size" | "points" | "status">[]): CycleStats {
   let points = 0,
     donePoints = 0,
     doneCount = 0,
     unsized = 0;
   for (const t of tasks) {
-    const p = pointsOf(t.size);
+    const p = pointsOf(t);
     points += p;
-    if (!t.size) unsized++;
+    if (!isEstimatedInPoints(t)) unsized++;
     if (t.status === "done") {
       doneCount++;
       donePoints += p;
@@ -149,6 +161,9 @@ function toPlanTask(t: TaskView): PlanTask {
     key: t.key,
     title: t.title,
     size: t.size,
+    type: t.type,
+    points: t.points,
+    estimateMinutes: t.estimateMinutes,
     status: t.status,
     priority: t.priority,
     assigneeName: t.assigneeName,
@@ -193,35 +208,51 @@ export function zonedDayStart(day: string, tz: string) {
 type BurnTask = {
   id: string;
   size: TaskSize | null;
+  points: number | null;
+  estimateMinutes: number | null;
+  remainingMinutes: number | null;
   status: TaskStatus;
   cycleId: string | null;
   completedAt: Date | null;
   createdAt: Date;
 };
 type BurnEvent = { taskId: string; kind: "cycle" | "status"; at: number; from: unknown; to: unknown };
+/** Time logged on a task: `at` = end of the day it was logged for. */
+type BurnLog = { taskId: string; at: number; minutes: number };
 
 /**
- * Remaining points per day, reconstructed from `cycle` and `status` activity:
+ * Remaining work per day, reconstructed from `cycle` and `status` activity:
  * for each moment we replay each task's membership in the cycle and its done-ness.
  * Before a task's first recorded change we use that change's `from`; tasks without
  * history use their current state (and `completed_at` for when they were finished).
- * Sizes are taken as they are now.
+ *
+ * Points: estimates are taken as they are now.
+ * Hours: a task's remaining hours at a moment = (its remaining now + time logged
+ * since) − 0, i.e. today matches the panel and earlier days add back the time
+ * logged after them. Without an estimate a task counts 0 hours.
  */
 export function burndownSeries(input: {
   cycle: { id: string; startDate: string; endDate: string };
   tasks: BurnTask[];
   events: BurnEvent[];
+  logs?: BurnLog[];
+  unit?: BurndownUnit;
   today: string;
   now: Date;
   tz: string;
 }): Burndown {
   const { cycle, tasks, today, now, tz } = input;
+  const unit = input.unit ?? "points";
   const byTask = new Map<string, { cycle: BurnEvent[]; status: BurnEvent[] }>();
   for (const e of [...input.events].sort((a, b) => a.at - b.at)) {
     const slot = byTask.get(e.taskId) ?? { cycle: [], status: [] };
     slot[e.kind].push(e);
     byTask.set(e.taskId, slot);
   }
+  const logsByTask = new Map<string, BurnLog[]>();
+  for (const l of input.logs ?? []) logsByTask.set(l.taskId, [...(logsByTask.get(l.taskId) ?? []), l]);
+  const loggedTotal = (id: string) => (logsByTask.get(id) ?? []).reduce((n, l) => n + l.minutes, 0);
+  const loggedAfter = (id: string, at: number) => (logsByTask.get(id) ?? []).reduce((n, l) => (l.at > at ? n + l.minutes : n), 0);
 
   const inCycleAt = (t: BurnTask, at: number) => {
     if (t.createdAt.getTime() > at) return false;
@@ -239,24 +270,55 @@ export function burndownSeries(input: {
     if (t.status !== "done") return false;
     return t.completedAt ? t.completedAt.getTime() <= at : true;
   };
+  /** Full size of a task (what it adds to scope). */
+  const sizeOf = (t: BurnTask) => {
+    if (unit === "points") return pointsOf(t);
+    if (typeof t.estimateMinutes === "number") return t.estimateMinutes / 60;
+    return typeof t.remainingMinutes === "number" ? (t.remainingMinutes + loggedTotal(t.id)) / 60 : 0;
+  };
+  /** Work left on a not-done task at a moment. */
+  const leftAt = (t: BurnTask, at: number) => {
+    if (unit === "points") return pointsOf(t);
+    const nowLeft =
+      typeof t.remainingMinutes === "number"
+        ? t.remainingMinutes
+        : typeof t.estimateMinutes === "number"
+          ? Math.max(0, t.estimateMinutes - loggedTotal(t.id))
+          : 0;
+    if (t.status === "done" && typeof t.remainingMinutes !== "number") {
+      // Done now but not at `at`: estimate minus what had been logged by then.
+      return typeof t.estimateMinutes === "number" ? Math.max(0, t.estimateMinutes - (loggedTotal(t.id) - loggedAfter(t.id, at))) / 60 : 0;
+    }
+    return (nowLeft + loggedAfter(t.id, at)) / 60;
+  };
+  const round = (n: number) => Math.round(n * 10) / 10;
 
   const actual: BurndownPoint[] = [];
   const last = today < cycle.endDate ? today : cycle.endDate;
   for (let d = cycle.startDate; d <= last; d = addDays(d, 1)) {
     const at = d === today ? now.getTime() : zonedDayStart(addDays(d, 1), tz) - 1;
     let remaining = 0;
-    for (const t of tasks) if (inCycleAt(t, at) && !doneAt(t, at)) remaining += pointsOf(t.size);
-    actual.push({ day: d, remaining });
+    let scope = 0;
+    for (const t of tasks) {
+      if (!inCycleAt(t, at)) continue;
+      scope += sizeOf(t);
+      if (!doneAt(t, at)) remaining += leftAt(t, at);
+    }
+    actual.push({ day: d, remaining: round(remaining), scope: round(scope) });
   }
-  const scope = tasks.filter((t) => t.cycleId === cycle.id).reduce((s, t) => s + pointsOf(t.size), 0);
-  return { cycleId: cycle.id, startDate: cycle.startDate, endDate: cycle.endDate, today, scope, actual };
+  const committed = tasks.filter((t) => t.cycleId === cycle.id);
+  const scope = round(committed.reduce((s, t) => s + sizeOf(t), 0));
+  const unestimated = committed.filter((t) => (unit === "points" ? !isEstimatedInPoints(t) : t.estimateMinutes == null && t.remainingMinutes == null)).length;
+  return { cycleId: cycle.id, startDate: cycle.startDate, endDate: cycle.endDate, today, scope, actual, unit, unestimated };
 }
 
-async function loadBurndown(
+/** Loads one cycle's burndown. `projectTasks` must include every task of the project the user can see. */
+export async function loadBurndown(
   cycle: { id: string; startDate: string; endDate: string },
   projectTasks: TaskView[],
   user: CurrentUser,
   today: string,
+  unit: BurndownUnit = "points",
 ): Promise<Burndown> {
   const now = new Date();
   const ids = projectTasks.map((t) => t.id);
@@ -279,13 +341,39 @@ async function loadBurndown(
     return { taskId: r.taskId, kind: r.kind as "cycle" | "status", at: r.createdAt.getTime(), from: data.from, to: data.to };
   });
   const touched = new Set(events.filter((e) => e.kind === "cycle" && (e.from === cycle.id || e.to === cycle.id)).map((e) => e.taskId));
+  // Points count once, at the highest pointed level (see placeTasks).
+  const places = placeTasks(projectTasks);
   const tasks = projectTasks
     .filter((t) => t.cycleId === cycle.id || touched.has(t.id))
-    .map((t) => ({ id: t.id, size: t.size, status: t.status, cycleId: t.cycleId, completedAt: t.completedAt, createdAt: t.createdAt }));
-  return burndownSeries({ cycle, tasks, events, today, now, tz: user.timezone });
+    .map((t) => ({
+      id: t.id,
+      size: places.get(t.id)?.covered ? null : t.size,
+      points: places.get(t.id)?.covered ? 0 : t.points,
+      estimateMinutes: t.estimateMinutes,
+      remainingMinutes: t.remainingMinutes,
+      status: t.status,
+      cycleId: t.cycleId,
+      completedAt: t.completedAt,
+      createdAt: t.createdAt,
+    }));
+  let logs: BurnLog[] = [];
+  if (unit === "hours" && tasks.length) {
+    const entries = await db
+      .select({ taskId: schema.timeEntries.taskId, day: schema.timeEntries.day, minutes: schema.timeEntries.minutes })
+      .from(schema.timeEntries)
+      .where(inArray(schema.timeEntries.taskId, tasks.map((t) => t.id)));
+    logs = entries.map((e) => ({ taskId: e.taskId, minutes: e.minutes, at: zonedDayStart(addDays(e.day, 1), user.timezone) - 1 }));
+  }
+  return burndownSeries({ cycle, tasks, events, logs, unit, today, now, tz: user.timezone });
 }
 
 /* ─── Loaders (the caller has already checked project access) ─────────────── */
+
+/** The unit a project's burndowns count in. */
+export async function projectUnit(projectId: string): Promise<BurndownUnit> {
+  const [p] = await db.select({ unit: schema.projects.burndownUnit }).from(schema.projects).where(eq(schema.projects.id, projectId));
+  return p?.unit ?? "points";
+}
 
 async function cycleRows(projectId: string) {
   const rows = await db
@@ -362,7 +450,7 @@ export async function loadBacklog(user: CurrentUser, projectId: string): Promise
     completed,
     backlog,
     backlogStats: cycleStats(backlog),
-    burndown: activeRow ? await loadBurndown(activeRow, oneOff, user, today) : null,
+    burndown: activeRow ? await loadBurndown(activeRow, oneOff, user, today, await projectUnit(projectId)) : null,
     defaultStart,
     nextName: `Cycle ${cycles.length + 1}`,
     taken,

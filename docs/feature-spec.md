@@ -756,3 +756,13 @@ their own PostgreSQL. Guides: `docs/self-hosting.md` (Docker) and
   `setupClaim` taken by one conditional upsert (stale after 2 min, kept as
   `done` afterwards) + re-count of users under the claim. Rate limit: bucket
   `setup`, 10 per 15 min per IP. Audit: `setup.first_admin`.
+
+## Effort, estimates and burndowns
+
+- **Task types:** epic, story, task (default), bug, sub-task. Allowed parents: an epic holds stories, tasks and bugs; a story holds tasks, bugs and sub-tasks; a task or bug holds sub-tasks. Parents must be in the same project, and loops are refused. Tasks promoted from a checklist became sub-tasks in migration 0005.
+- **Story points:** a whole number 0–100 (picker offers 0, 1, 2, 3, 5, 8, 13, 20, 40, plus Other). The old S/M/L sizes were copied to 1/2/3 points; setting a size through the API or importer also sets the matching points. Points count once, at the highest level that has them: points on tasks beneath a pointed story or epic are ignored in totals, cycle stats, velocity and burndowns.
+- **Hours:** an original estimate (`6`, `6h`, `1h 30m`, `2d`; a day is 8 hours, max 1,000 hours) and an optional remaining value set by hand. Otherwise remaining = estimate − time logged (never below 0). Done tasks have nothing left.
+- **Task panel → Type and effort:** type, parent, points, estimate, time logged with % against the estimate, remaining, a progress bar, and for tasks with children a roll-up of everything beneath them.
+- **Burndown and burnup:** per cycle, in points or hours. Each project has a default unit, which the owner or an admin sets in Reports. History is rebuilt from cycle and status changes; for hours, earlier days add back time logged after them. Tasks without an estimate in the chosen unit count 0 and are called out under the chart.
+- **Reports → Effort and burndown:** totals, burndown and burnup for any started cycle, velocity for the last 8 completed cycles (points committed vs done, hours logged), estimate vs logged by epic or story, person and type, and the 10 tasks furthest over their estimate.
+- **Elsewhere:** type icons and points on boards, lists and backlog rows; API fields `type`, `points`, `estimate_hours`, `remaining_hours`, `parent` / `parent_id`; webhook change fields; spreadsheet export columns (key, work type, points, estimate, logged and remaining hours); Jira Cloud, Jira CSV and generic CSV imports bring across story points, issue type and estimates (epics still become goals and sub-tasks checklist items).

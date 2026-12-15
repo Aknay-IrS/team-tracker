@@ -30,6 +30,8 @@ export const taskStatusEnum = pgEnum("task_status", ["todo", "in_progress", "blo
 export const priorityEnum = pgEnum("priority", ["low", "medium", "high", "urgent"]);
 export const projectStatusEnum = pgEnum("project_status", ["active", "on_hold", "completed", "archived"]);
 export const taskSizeEnum = pgEnum("task_size", ["s", "m", "l"]);
+export const taskTypeEnum = pgEnum("task_type", ["epic", "story", "task", "bug", "subtask"]);
+export const burndownUnitEnum = pgEnum("burndown_unit", ["points", "hours"]);
 export const cycleStatusEnum = pgEnum("cycle_status", ["planned", "active", "completed"]);
 export const goalStatusEnum = pgEnum("goal_status", ["active", "done"]);
 
@@ -120,6 +122,8 @@ export const projects = pgTable("projects", {
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
   startDate: date("start_date"),
   targetDate: date("target_date"),
+  /** What burndown charts count for this project. */
+  burndownUnit: burndownUnitEnum("burndown_unit").notNull().default("points"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -155,7 +159,15 @@ export const tasks = pgTable(
     dueDate: date("due_date"),
     // Recurring tasks: paused tasks stop appearing in Today / This week.
     paused: boolean("paused").notNull().default(false),
+    /** Legacy S/M/L size (kept for old data and integrations); points supersede it. */
     size: taskSizeEnum("size"),
+    type: taskTypeEnum("type").notNull().default("task"),
+    /** Story points (0–100); null = not estimated. */
+    points: integer("points"),
+    /** Original effort estimate, in minutes; null = not estimated. */
+    estimateMinutes: integer("estimate_minutes"),
+    /** Remaining effort set by hand, in minutes; null = estimate minus time logged. */
+    remainingMinutes: integer("remaining_minutes"),
     goalId: uuid("goal_id").references(() => goals.id, { onDelete: "set null" }),
     cycleId: uuid("cycle_id").references(() => cycles.id, { onDelete: "set null" }),
     customStatusId: uuid("custom_status_id").references(() => projectStatuses.id, { onDelete: "set null" }),
@@ -671,6 +683,8 @@ export type TaskStatus = (typeof taskStatusEnum.enumValues)[number];
 export type Priority = (typeof priorityEnum.enumValues)[number];
 export type ProjectStatus = (typeof projectStatusEnum.enumValues)[number];
 export type TaskSize = (typeof taskSizeEnum.enumValues)[number];
+export type TaskType = (typeof taskTypeEnum.enumValues)[number];
+export type BurndownUnit = (typeof burndownUnitEnum.enumValues)[number];
 export type CycleStatus = (typeof cycleStatusEnum.enumValues)[number];
 export type GoalStatus = (typeof goalStatusEnum.enumValues)[number];
 export type TaskComment = typeof taskComments.$inferSelect;

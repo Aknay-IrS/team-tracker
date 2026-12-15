@@ -1,3 +1,4 @@
+import { MAX_ESTIMATE_MINUTES } from "@/lib/effort";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, inArray, max, sql } from "drizzle-orm";
@@ -164,6 +165,23 @@ export function mapPriority(p: string | undefined): Priority {
   if (/lowest|low|minor|trivial|^p3$|^p4$|^4\b|^5\b/.test(v)) return "low";
   return "medium";
 }
+
+/** Source issue type name → our task type (epics and sub-tasks are handled separately). */
+export function mapType(name: string | undefined): "story" | "bug" | "task" {
+  const n = (name ?? "").trim().toLowerCase();
+  if (/\b(story|stories|user story|requirement|feature request)\b/.test(n)) return "story";
+  if (/\b(bug|bugs|defect|defects|incident|problem)\b/.test(n)) return "bug";
+  return "task";
+}
+
+/** Exact story points: whole numbers 0–100, else none. */
+export function mapPoints(points: number | undefined): number | null {
+  if (points === undefined || !Number.isFinite(points) || points < 0) return null;
+  return Math.min(100, Math.round(points));
+}
+
+const minutesOrNull = (m: number | undefined) =>
+  m === undefined || !Number.isFinite(m) || m < 0 ? null : Math.min(MAX_ESTIMATE_MINUTES, Math.round(m));
 
 export function mapSize(points: number | undefined): TaskSize | null {
   if (points === undefined || !Number.isFinite(points) || points <= 0) return null;
@@ -965,6 +983,10 @@ class StepContext {
       createdById: reporterId ?? this.actorId,
       dueDate: validDay(issue.dueDate),
       size: mapSize(issue.storyPoints),
+      points: mapPoints(issue.storyPoints),
+      type: mapType(issue.issueType),
+      estimateMinutes: minutesOrNull(issue.estimateMinutes),
+      remainingMinutes: minutesOrNull(issue.remainingMinutes),
       goalId,
       cycleId,
       position: number,

@@ -70,8 +70,10 @@ const ROWS: Row[] = [
   { label: "Keep data in your own database", us: ["yes", "From an admin page"], ent: ["part", "Self-managed edition"], self: ["yes", "Self-hosted install"] },
   { label: "Send email through your Outlook or SMTP", us: ["yes"], ent: ["part", "Self-managed edition"], self: ["yes"] },
   { label: "Import with preview and one-click undo", us: ["yes", "Other trackers, CSV or Excel"], ent: ["part", "Importers, no undo"], self: ["part", "Importers, no undo"] },
-  { label: "Sign in with Google or Microsoft", us: ["yes", "For existing, verified accounts"], ent: ["yes"], self: ["yes"] },
+  { label: "Single sign-on: Google, Microsoft, OpenID Connect or SAML", us: ["yes", "For existing, verified accounts"], ent: ["yes"], self: ["yes"] },
+  { label: "Notifications and reminders in Slack, Teams or Google Chat", us: ["yes", "Built in"], ent: ["part", "Apps or add-ons"], self: ["part", "Plugins vary"] },
   { label: "Boards, sprints, goals, comments, files, time", us: ["yes"], ent: ["yes"], self: ["yes"] },
+  { label: "Epics and stories, story points, estimates vs time, burndowns", us: ["yes", "Built in"], ent: ["yes"], self: ["yes"] },
 ];
 
 const ICON = { yes: CheckIcon, part: MinusIcon, no: XIcon } as const;
@@ -191,7 +193,6 @@ export default async function WhyPage() {
           </div>
           <p className="mt-4 max-w-3xl text-sm text-muted-foreground">
             In fairness: larger tools still lead on add-on marketplaces, native phone apps and very large organisations.
-            Chat notifications are next on our list.
           </p>
         </section>
 

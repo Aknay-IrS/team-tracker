@@ -23,6 +23,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listActivity, type ActivityItem } from "@/app/actions/comments";
 import { PRIORITY_LABEL, STATUS_LABEL } from "@/lib/constants";
+import { TASK_TYPE_LABEL, formatMinutes } from "@/lib/effort";
+import type { TaskType } from "@/lib/db/schema";
 import { PersonAvatar, TimeAgo, useNow } from "@/components/mentions/people";
 import type { TaskSectionProps } from "../types";
 import { TaskSection } from "../task-section";
@@ -37,7 +39,7 @@ export function announceTaskActivity(taskId: string) {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(EVENT, { detail: { taskId } }));
 }
 
-function useActivitySignal(taskId: string, onSignal: () => void) {
+export function useActivitySignal(taskId: string, onSignal: () => void) {
   useEffect(() => {
     const handler = (e: Event) => {
       if ((e as CustomEvent<{ taskId?: string }>).detail?.taskId === taskId) onSignal();
@@ -158,6 +160,29 @@ function describe(item: ActivityItem, names: Record<string, string>): Line {
     case "size": {
       const to = typeof d.to === "string" ? SIZE_LABEL[d.to] ?? d.to.toUpperCase() : null;
       return { icon: TargetIcon, text: to ? <>set the size to <B>{to}</B></> : "cleared the size" };
+    }
+    case "type": {
+      const to = typeof d.to === "string" ? TASK_TYPE_LABEL[d.to as TaskType] : null;
+      return { icon: TargetIcon, text: to ? <>changed the type to <B>{to}</B></> : "changed the type" };
+    }
+    case "points":
+      return {
+        icon: TargetIcon,
+        text: typeof d.to === "number" ? <>set the story points to <B>{d.to}</B></> : "cleared the story points",
+      };
+    case "estimate":
+      return {
+        icon: TargetIcon,
+        text: typeof d.to === "number" ? <>set the estimate to <B>{formatMinutes(d.to)}</B></> : "cleared the estimate",
+      };
+    case "remaining":
+      return {
+        icon: TargetIcon,
+        text: typeof d.to === "number" ? <>set the remaining effort to <B>{formatMinutes(d.to)}</B></> : "reset the remaining effort to estimate minus time logged",
+      };
+    case "parent": {
+      const name = pick(d, "toKey", "toName");
+      return { icon: TargetIcon, text: name ? <>moved this under <B>{name}</B></> : d.to === null ? "removed the parent" : "changed the parent" };
     }
     case "goal": {
       const name = pick(d, "toName", "name", "goalName");

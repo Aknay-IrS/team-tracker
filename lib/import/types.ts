@@ -33,6 +33,9 @@ export type CsvColumnMapping = Partial<
     | "dueDate"
     | "labels"
     | "storyPoints"
+    | "issueType"
+    | "estimate"
+    | "remaining"
     | "sprint"
     | "epic"
     | "parentKey"
@@ -108,6 +111,11 @@ export type SourceIssue = {
   dueDate?: string; // YYYY-MM-DD
   labels?: string[];
   storyPoints?: number;
+  /** Source issue type name ("Story", "Bug", "Task"…), mapped by the engine. */
+  issueType?: string;
+  /** Original estimate and remaining estimate, in minutes. */
+  estimateMinutes?: number;
+  remainingMinutes?: number;
   sprint?: { sourceId: string; name: string; startDate?: string; endDate?: string; state?: "future" | "active" | "closed" };
   /** Epic / parent feature, becomes a Goal. */
   epic?: { sourceId: string; name: string };

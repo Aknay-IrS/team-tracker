@@ -216,6 +216,11 @@ A task:
   "paused": false,
   "due_date": "2027-01-15",
   "size": "m",
+  "type": "story",
+  "points": 5,
+  "estimate_hours": 6,
+  "remaining_hours": null,
+  "parent_id": "0b6e…",
   "project": { "id": "54eb7d64-77cc-4b0c-a7b5-bc02d008b8f0", "key": "WEB", "name": "Website relaunch" },
   "assignee": { "id": "2840933b-0d77-4c15-9ad9-7b71496aecec", "name": "Ravi Kumar" },
   "created_by_id": "8a0d20f3-214f-4433-9de9-feffa8c29c1f",
@@ -228,8 +233,13 @@ A task:
 ```
 
 `status` values: `todo`, `in_progress`, `blocked`, `done`. `priority`: `low`, `medium`,
-`high`, `urgent`. `size`: `s`, `m`, `l` or `null`. `cadence`: `once` (a normal task),
-`daily` or `weekly` (routines; their status is always `todo` and they have no due date).
+`high`, `urgent`. `size`: `s`, `m`, `l` or `null` (older sizing; setting it also sets
+`points` to 1, 2 or 3). `type`: `epic`, `story`, `task`, `bug`, `subtask`. `points`: story
+points, a whole number 0–100, or `null`. `estimate_hours`: the original estimate.
+`remaining_hours`: set by hand, or `null` when it's worked out as the estimate minus
+time logged. `parent_id`: the task this one sits under, or `null`. `cadence`: `once`
+(a normal task), `daily` or `weekly` (routines; their status is always `todo` and they
+have no due date).
 
 **Sync pattern:** remember the time of your last sync and ask for
 `?updated_since=<that time>`; page through all results.
@@ -253,7 +263,12 @@ Creates a task. Returns `201` and `{ "data": <task> }`.
 | `priority` | default `medium` | |
 | `assignee` | string or null | user id or email; omitted = you. Must be someone who shares a project with you, and (unless you are an admin) a member of the task's project |
 | `due_date` | `YYYY-MM-DD` or null | one-off tasks only |
-| `size` | `s`, `m`, `l` or null | |
+| `size` | `s`, `m`, `l` or null | older sizing; also sets `points` |
+| `type` | `epic`, `story`, `task` (default), `bug`, `subtask` | |
+| `points` | whole number 0–100, or null | story points |
+| `estimate_hours` | number 0–1000, or null | e.g. `1.5` |
+| `remaining_hours` | number 0–1000, or null | null = estimate minus time logged |
+| `parent` | string or null | id or key of a task in the same project. An epic holds stories, tasks and bugs; a story holds tasks, bugs and sub-tasks; a task or bug holds sub-tasks |
 | `labels` | array of strings | names (case-insensitive) or ids of existing labels, max 50 |
 
 Unknown fields are rejected with `400`, so typos don't silently do nothing.
@@ -267,8 +282,9 @@ curl -s https://tracker.example.com/api/v1/tasks \
 ### PATCH /tasks/{idOrKey}
 
 Changes only the fields you send. Same fields as `POST` except `cadence`. Send `null`
-to clear `notes`, `due_date`, `size`, `assignee` (unassign) or `project` (make it
-personal). `labels` replaces the whole set. Moving a task to another project gives
+to clear `notes`, `due_date`, `size`, `points`, `estimate_hours`, `remaining_hours`,
+`parent`, `assignee` (unassign) or `project` (make it personal). If a create is refused
+because of `type` or `parent`, no task is made. `labels` replaces the whole set. Moving a task to another project gives
 it a new key in that project. Returns `{ "data": <task> }`.
 
 ```sh
@@ -403,7 +419,7 @@ X-TeamTracker-Signature: sha256=5d2c…e91f
   de-duplicate on `id`.
 - `data.task` is the task as it is when the event is sent. `changes` holds the field
   that changed (`status`, `assignee` (user ids), `priority`, `due_date`, `title`,
-  `notes: {"changed": true}`, `size`, `goal`, `cycle`, `labels: {"added"|"removed": name}`,
+  `notes: {"changed": true}`, `size`, `type`, `points`, `estimate_minutes`, `remaining_minutes`, `parent`, `goal`, `cycle`, `labels: {"added"|"removed": name}`,
   `board_column`).
 - `comment.created` adds `data.comment` = `{ id, author: {id, name}, created_at }`.
 - `task.deleted` carries the task as it was just before deletion.

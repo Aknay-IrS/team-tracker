@@ -7,9 +7,11 @@ import { getTask, type TaskView } from "@/lib/data";
 // log, notifications and webhooks behave exactly as in the app.
 import { deleteTasks, saveTask, type TaskInput } from "@/app/actions/work";
 import { setTaskSize } from "@/app/actions/planning-fields";
+import { setTaskEstimate, setTaskParent, setTaskPoints, setTaskRemaining, setTaskType } from "@/app/actions/effort";
+import type { TaskType } from "@/lib/db/schema";
 import { addLabelToTask, listLabels, removeLabelFromTask } from "@/app/actions/labels";
 import { badRequest, fromActionError, notFound } from "./errors";
-import { resolveAssignee, resolveProject, UUID_RE, zodFail } from "./resources";
+import { resolveAssignee, resolveProject, resolveTask, UUID_RE, zodFail } from "./resources";
 
 const date = z
   .string()
@@ -25,6 +27,12 @@ const fields = {
   assignee: z.string().max(320).nullable(),
   due_date: date.nullable(),
   size: z.enum(["s", "m", "l"]).nullable(),
+  type: z.enum(["epic", "story", "task", "bug", "subtask"]),
+  points: z.number().int().min(0).max(100).nullable(),
+  estimate_hours: z.number().min(0).max(1000).nullable(),
+  remaining_hours: z.number().min(0).max(1000).nullable(),
+  /** Parent task id or key (same project), or null. */
+  parent: z.string().max(64).nullable(),
   labels: z.array(z.string().trim().min(1).max(64)).max(50),
 };
 
@@ -35,7 +43,19 @@ const CreateBody = z
     status: fields.status.default("todo"),
     priority: fields.priority.default("medium"),
   })
-  .partial({ notes: true, project: true, assignee: true, due_date: true, size: true, labels: true })
+  .partial({
+    notes: true,
+    project: true,
+    assignee: true,
+    due_date: true,
+    size: true,
+    type: true,
+    points: true,
+    estimate_hours: true,
+    remaining_hours: true,
+    parent: true,
+    labels: true,
+  })
   .strict();
 
 const UpdateBody = z.object(fields).partial().strict();
@@ -79,6 +99,28 @@ async function applyExtras(task: TaskView, size: "s" | "m" | "l" | null | undefi
   }
 }
 
+type EffortBody = { type?: TaskType; points?: number | null; estimate_hours?: number | null; remaining_hours?: number | null; parent?: string | null };
+const hasEffort = (b: EffortBody) =>
+  b.type !== undefined || b.points !== undefined || b.estimate_hours !== undefined || b.remaining_hours !== undefined || b.parent !== undefined;
+const hoursText = (h: number | null) => (h === null ? null : String(Math.round(h * 60) / 60));
+
+/** Type, points, estimate, remaining and parent, through the same actions as the app. */
+async function applyEffort(user: CurrentUser, task: TaskView, b: EffortBody) {
+  const check = (res: { ok: boolean; error?: string }) => {
+    if (!res.ok) throw fromActionError(res.error ?? "Invalid request.");
+  };
+  // Clear a parent first when the type changes, so the new type is checked against the new parent.
+  if (b.parent === null && task.parentId) check(await setTaskParent(task.id, null));
+  if (b.type !== undefined && b.type !== task.type) check(await setTaskType(task.id, b.type));
+  if (b.parent) {
+    const parent = await resolveTask(user, b.parent);
+    if (parent.id !== task.parentId) check(await setTaskParent(task.id, parent.id));
+  }
+  if (b.points !== undefined && b.points !== task.points) check(await setTaskPoints(task.id, b.points));
+  if (b.estimate_hours !== undefined) check(await setTaskEstimate(task.id, hoursText(b.estimate_hours)));
+  if (b.remaining_hours !== undefined) check(await setTaskRemaining(task.id, hoursText(b.remaining_hours)));
+}
+
 async function reload(user: CurrentUser, id: string) {
   const t = await getTask(user, id);
   if (!t) throw notFound("Task");
@@ -103,7 +145,14 @@ export async function createTask(user: CurrentUser, body: Record<string, unknown
   const res = await saveTask(input);
   if (!res.ok) throw fromActionError(res.error);
   const task = await reload(user, res.id!);
-  if (b.size !== undefined || labels) await applyExtras(task, b.size, labels ? (b.labels ?? []) : undefined);
+  try {
+    if (b.size !== undefined || labels) await applyExtras(task, b.size, labels ? (b.labels ?? []) : undefined);
+    if (hasEffort(b)) await applyEffort(user, await reload(user, task.id), b);
+  } catch (err) {
+    // Don't leave a half-made task behind when a field is refused.
+    await deleteTasks([task.id]).catch(() => {});
+    throw err;
+  }
   return reload(user, task.id);
 }
 
@@ -136,6 +185,7 @@ export async function updateTask(user: CurrentUser, task: TaskView, body: Record
     if (!res.ok) throw fromActionError(res.error);
   }
   if (b.size !== undefined || b.labels) await applyExtras(await reload(user, task.id), b.size, b.labels);
+  if (hasEffort(b)) await applyEffort(user, await reload(user, task.id), b);
   return reload(user, task.id);
 }
 

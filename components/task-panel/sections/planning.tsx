@@ -3,22 +3,15 @@
 import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { shortDay, toDayKey } from "@/components/projects/dates";
-import { getPlanningFields, setTaskCycle, setTaskGoal, setTaskSize, type PlanningData } from "@/app/actions/planning-fields";
+import { getPlanningFields, setTaskCycle, setTaskGoal, type PlanningData } from "@/app/actions/planning-fields";
 import { COLOR_CLASSES } from "@/lib/constants";
-import type { TaskSize } from "@/lib/db/schema";
 import { cn } from "@/lib/utils";
 import type { TaskSectionProps } from "../types";
 import { announceTaskActivity } from "./activity";
 import { TaskSection } from "../task-section";
 
 const NONE = "__none";
-const SIZES: { value: TaskSize; label: string; hint: string }[] = [
-  { value: "s", label: "S", hint: "Small (1 point)" },
-  { value: "m", label: "M", hint: "Medium (2 points)" },
-  { value: "l", label: "L", hint: "Large (3 points)" },
-];
 const CYCLE_STATUS = { planned: "Planned", active: "Active", completed: "Completed" } as const;
 
 export function PlanningSection({ taskId, canEdit }: TaskSectionProps) {
@@ -54,6 +47,8 @@ export function PlanningSection({ taskId, canEdit }: TaskSectionProps) {
   }
 
   const disabled = !canEdit || pending;
+  // Personal tasks have no goals or cycles: nothing to show.
+  if (data && !data.projectId) return null;
 
   return (
     <TaskSection title="Planning">
@@ -61,31 +56,6 @@ export function PlanningSection({ taskId, canEdit }: TaskSectionProps) {
       {!data && !error && <div className="h-8 w-64 animate-pulse rounded-md bg-muted/60" aria-busy="true" aria-label="Loading planning fields" />}
       {data && (
         <dl className="grid grid-cols-[6.5rem_1fr] items-center gap-x-3 gap-y-2.5 text-sm">
-          <dt className="text-xs font-medium text-muted-foreground" id={`size-label-${taskId}`}>
-            Size
-          </dt>
-          <dd>
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              size="sm"
-              spacing={0}
-              value={data.size ?? ""}
-              disabled={disabled}
-              aria-labelledby={`size-label-${taskId}`}
-              onValueChange={(v) => {
-                const size = (v || null) as TaskSize | null;
-                update({ size }, () => setTaskSize(taskId, size));
-              }}
-            >
-              {SIZES.map((s) => (
-                <ToggleGroupItem key={s.value} value={s.value} aria-label={s.hint} title={s.hint} className="w-9 text-xs">
-                  {s.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </dd>
-
           {data.projectId && (
             <>
               <dt className="text-xs font-medium text-muted-foreground">Goal</dt>

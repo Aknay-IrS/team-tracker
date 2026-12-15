@@ -1,3 +1,5 @@
+import { TASK_TYPE_LABEL, remainingOf, toHours } from "./effort";
+import { loggedMinutesByTask } from "./effort-data";
 import "server-only";
 import { and, gte, inArray, lte, eq } from "drizzle-orm";
 import { db, schema } from "./db";
@@ -28,7 +30,7 @@ export type Report = {
   generatedBy: string;
   options: ExportOptions;
   projects: ProjectView[];
-  tasks: (TaskView & { periodsDone: number; periodsTotal: number })[];
+  tasks: (TaskView & { loggedMinutes: number; periodsDone: number; periodsTotal: number })[];
   checkins: CheckinRow[];
 };
 
@@ -81,12 +83,14 @@ export async function buildReport(user: CurrentUser, o: ExportOptions): Promise<
   const doneByTask = new Map<string, number>();
   for (const c of checkins) doneByTask.set(c.taskId, (doneByTask.get(c.taskId) ?? 0) + 1);
 
+  const logged = await loggedMinutesByTask(tasks.map((t) => t.id));
   const enriched = tasks.map((t) => {
-    if (t.cadence === "once") return { ...t, periodsDone: 0, periodsTotal: 0 };
+    if (t.cadence === "once") return { ...t, loggedMinutes: logged.get(t.id) ?? 0, periodsDone: 0, periodsTotal: 0 };
     const created = t.createdAt.toISOString().slice(0, 10);
     const start = created > o.from ? created : o.from;
     return {
       ...t,
+      loggedMinutes: logged.get(t.id) ?? 0,
       periodsDone: doneByTask.get(t.id) ?? 0,
       periodsTotal: start <= o.to ? periodsBetween(t.cadence, start, o.to).length : 0,
     };
@@ -111,7 +115,15 @@ const TASK_COLUMNS = [
   "Check-ins",
   "Created",
   "Notes",
+  "Key",
+  "Work type",
+  "Story points",
+  "Estimate (h)",
+  "Logged (h)",
+  "Remaining (h)",
 ] as const;
+
+const hoursCell = (m: number | null) => (m === null ? "" : String(toHours(m)));
 
 function taskRow(t: Report["tasks"][number]): string[] {
   const recurring = t.cadence !== "once";
@@ -127,6 +139,12 @@ function taskRow(t: Report["tasks"][number]): string[] {
     recurring ? `${t.periodsDone}/${t.periodsTotal}` : "",
     d(t.createdAt),
     t.notes ?? "",
+    t.key,
+    TASK_TYPE_LABEL[t.type],
+    t.points === null ? "" : String(t.points),
+    hoursCell(t.estimateMinutes),
+    hoursCell(t.loggedMinutes),
+    recurring ? "" : hoursCell(remainingOf(t, t.loggedMinutes)),
   ];
 }
 
@@ -184,7 +202,7 @@ async function toXlsx(r: Report): Promise<Buffer> {
     });
   };
 
-  addSheet("Tasks", TASK_COLUMNS, r.tasks.map(taskRow), [22, 44, 10, 12, 10, 18, 12, 12, 10, 12, 50]);
+  addSheet("Tasks", TASK_COLUMNS, r.tasks.map(taskRow), [22, 44, 10, 12, 10, 18, 12, 12, 10, 12, 50, 12, 12, 12, 12, 12, 14]);
   addSheet("Check-ins", CHECKIN_COLUMNS, r.checkins.map(checkinRow), [22, 44, 10, 12, 24, 18, 40]);
   addSheet("Projects", PROJECT_COLUMNS, r.projects.map(projectRow), [28, 12, 8, 8, 10, 12, 12, 50]);
   return Buffer.from(await wb.xlsx.writeBuffer());

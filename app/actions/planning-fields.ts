@@ -8,6 +8,7 @@ import { requireUser, type CurrentUser } from "@/lib/auth";
 import { decrypt } from "@/lib/crypto";
 import { canAccessTask } from "@/lib/data";
 import { recordActivity } from "@/lib/activity";
+import { SIZE_POINTS } from "@/lib/effort";
 import type { Cadence, CycleStatus, GoalStatus, TaskSize } from "@/lib/db/schema";
 
 export type GoalOption = { id: string; name: string; color: string; status: GoalStatus; targetDate: string | null };
@@ -122,7 +123,11 @@ export async function setTaskSize(taskId: string, size: TaskSize | null): Promis
   const task = await loadTask(user, taskId);
   if (!task) return fail("Task not found.");
   if (task.size === parsed.data) return { ok: true };
-  await db.update(schema.tasks).set({ size: parsed.data, updatedAt: new Date() }).where(eq(schema.tasks.id, task.id));
+  // Legacy S/M/L: keep story points in step.
+  await db
+    .update(schema.tasks)
+    .set({ size: parsed.data, points: parsed.data ? SIZE_POINTS[parsed.data] : null, updatedAt: new Date() })
+    .where(eq(schema.tasks.id, task.id));
   await recordActivity({ taskId: task.id, actorId: user.id, kind: "size", data: { from: task.size, to: parsed.data } });
   changed();
   return { ok: true };

@@ -1,5 +1,7 @@
 "use client";
 
+import { PointsChip, TaskTypeIcon } from "@/components/tasks/type-icon";
+import { isEstimatedInPoints, pointsOf } from "@/lib/effort";
 import { useEffect, useMemo, useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
 import { format } from "date-fns";
@@ -40,7 +42,6 @@ import {
   LOZENGE,
   PriorityIcon,
   ProjectPill,
-  SizeBadge,
   STATUS_STYLE,
   TaskKey,
   WaitingBadge,
@@ -296,6 +297,7 @@ export function TaskList({
                   {/* Title + inline notes preview */}
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     <TaskKey value={t.key} />
+                    <TaskTypeIcon type={t.type} />
                     <button
                       type="button"
                       onClick={() => openTask(t.key)}
@@ -307,10 +309,10 @@ export function TaskList({
                     >
                       {t.title}
                     </button>
-                    {(labels.length > 0 || t.size || m?.checklist || (m?.waiting ?? 0) > 0) && (
+                    {(labels.length > 0 || isEstimatedInPoints(t) || m?.checklist || (m?.waiting ?? 0) > 0) && (
                       <span className="flex shrink-0 items-center gap-1.5">
                         {labels.length > 0 && <LabelChips labels={labels} compact />}
-                        {t.size && <SizeBadge size={t.size} className="h-4 min-w-4 text-[10px]" />}
+                        {isEstimatedInPoints(t) && <PointsChip points={pointsOf(t)} className="h-4 min-w-4 text-[10px]" />}
                         {m?.checklist && <ChecklistBadge done={m.checklist.done} total={m.checklist.total} />}
                         {(m?.waiting ?? 0) > 0 && <WaitingBadge count={m!.waiting} className="h-4 px-1 text-[10px]" />}
                       </span>

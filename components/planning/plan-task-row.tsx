@@ -22,20 +22,22 @@ import { useOpenTask } from "@/components/task-panel/use-open-task";
 import { planTask } from "@/app/actions/cycles";
 import { saveTask } from "@/app/actions/work";
 import { STATUS_LABEL } from "@/lib/constants";
-import type { TaskSize } from "@/lib/db/schema";
 import type { PlanTask } from "@/lib/planning";
+import { POINT_SCALE, pointsOf, isEstimatedInPoints } from "@/lib/effort";
+import { PointsChip, TaskTypeIcon } from "@/components/tasks/type-icon";
 import { cn } from "@/lib/utils";
-import { SIZE_LABEL, SIZE_NAME, SIZE_PTS, SizeBadge } from "./shared";
+
+const QUICK_POINTS = [1, 2, 3, 5, 8] as const;
 
 export type MoveTarget = { id: string | null; name: string; hint?: string };
 
-/** One task in a cycle / the backlog: key, title (opens the panel), status, size, assignee, move menu. */
+/** One task in a cycle / the backlog: key, type, title (opens the panel), status, points, assignee, move menu. */
 export function PlanTaskRow({ task, targets }: { task: PlanTask; targets: MoveTarget[] }) {
   const [pending, start] = useTransition();
   const { open } = useOpenTask();
   const done = task.status === "done";
 
-  function plan(patch: { cycleId?: string | null; size?: TaskSize | null }, success: string) {
+  function plan(patch: { cycleId?: string | null; points?: number | null }, success: string) {
     start(async () => {
       const res = await planTask({ taskId: task.id, ...patch });
       if (!res.ok) toast.error(res.error);
@@ -58,6 +60,7 @@ export function PlanTaskRow({ task, targets }: { task: PlanTask; targets: MoveTa
         aria-label={STATUS_LABEL[task.status]}
       />
       <span className="w-14 shrink-0 font-mono text-[11px] text-muted-foreground sm:w-16">{task.key}</span>
+      <TaskTypeIcon type={task.type} className="-ml-1" />
       <button
         type="button"
         onClick={() => open(task.key)}
@@ -71,7 +74,13 @@ export function PlanTaskRow({ task, targets }: { task: PlanTask; targets: MoveTa
         {task.title}
       </button>
       <StatusBadge status={task.status} className="hidden sm:inline-flex" />
-      <SizeBadge size={task.size} />
+      {isEstimatedInPoints(task) ? (
+        <PointsChip points={pointsOf(task)} />
+      ) : (
+        <span className="w-5 shrink-0 text-center text-xs text-muted-foreground/60" title="No story points" aria-label="No story points">
+          –
+        </span>
+      )}
       <PersonAvatar name={task.assigneeName} />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -79,7 +88,7 @@ export function PlanTaskRow({ task, targets }: { task: PlanTask; targets: MoveTa
             variant="ghost"
             size="icon-sm"
             className="-mr-1.5 size-7 text-muted-foreground"
-            aria-label={`Plan ${task.key}: move or size`}
+            aria-label={`Plan ${task.key}: move or estimate`}
             disabled={pending}
           >
             {pending ? <Loader2Icon className="size-4 animate-spin" /> : <MoreHorizontalIcon className="size-4" />}
@@ -100,21 +109,20 @@ export function PlanTaskRow({ task, targets }: { task: PlanTask; targets: MoveTa
           <DropdownMenuSeparator />
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
-              <RulerIcon /> Size
+              <RulerIcon /> Story points
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
-              {(["s", "m", "l"] as const).map((s) => (
-                <DropdownMenuItem key={s} onSelect={() => plan({ size: s }, `${task.key} sized ${SIZE_LABEL[s]}`)}>
-                  <span className="w-4 font-semibold">{SIZE_LABEL[s]}</span>
-                  {SIZE_NAME[s]}
-                  <span className="ml-auto text-xs text-muted-foreground">{SIZE_PTS[s]} pt</span>
-                  {task.size === s && <CheckIcon className="ml-1" />}
+              {POINT_SCALE.map((p) => (
+                <DropdownMenuItem key={p} onSelect={() => plan({ points: p }, `${task.key}: ${p} point${p === 1 ? "" : "s"}`)}>
+                  <span className="w-6 text-right font-semibold tabular-nums">{p}</span>
+                  point{p === 1 ? "" : "s"}
+                  {task.points === p && <CheckIcon className="ml-auto" />}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuItem onSelect={() => plan({ size: null }, `${task.key} unsized`)}>
-                <span className="w-4">–</span>
-                No size
-                {!task.size && <CheckIcon className="ml-auto" />}
+              <DropdownMenuItem onSelect={() => plan({ points: null }, `${task.key}: points cleared`)}>
+                <span className="w-6 text-right">–</span>
+                No points
+                {!isEstimatedInPoints(task) && <CheckIcon className="ml-auto" />}
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
@@ -127,7 +135,7 @@ export function PlanTaskRow({ task, targets }: { task: PlanTask; targets: MoveTa
 /** Inline "add a task" straight into a cycle (or the backlog when `cycleId` is null). */
 export function QuickAdd({ projectId, cycleId, label }: { projectId: string; cycleId: string | null; label: string }) {
   const [title, setTitle] = useState("");
-  const [size, setSize] = useState<TaskSize | null>(null);
+  const [points, setPoints] = useState<number | null>(null);
   const [pending, start] = useTransition();
   const inputId = `qa-${cycleId ?? "backlog"}`;
 
@@ -141,12 +149,12 @@ export function QuickAdd({ projectId, cycleId, label }: { projectId: string; cyc
         toast.error(res.ok ? "Couldn't add the task." : res.error);
         return;
       }
-      if (cycleId || size) {
-        const placed = await planTask({ taskId: res.id, cycleId: cycleId ?? undefined, size: size ?? undefined });
+      if (cycleId || points !== null) {
+        const placed = await planTask({ taskId: res.id, cycleId: cycleId ?? undefined, points: points ?? undefined });
         if (!placed.ok) toast.error(placed.error);
       }
       setTitle("");
-      setSize(null);
+      setPoints(null);
       toast.success(`Added to ${label}`);
     });
   }
@@ -170,21 +178,21 @@ export function QuickAdd({ projectId, cycleId, label }: { projectId: string; cyc
       </div>
       {title.trim() && (
         <div className="flex items-center gap-2">
-          <div role="radiogroup" aria-label="Size" className="flex items-center gap-0.5 rounded-md border p-0.5">
-            {(["s", "m", "l"] as const).map((s) => (
+          <div role="radiogroup" aria-label="Story points" className="flex items-center gap-0.5 rounded-md border p-0.5">
+            {QUICK_POINTS.map((p) => (
               <button
-                key={s}
+                key={p}
                 type="button"
                 role="radio"
-                aria-checked={size === s}
-                aria-label={`${SIZE_NAME[s]} (${SIZE_PTS[s]} point${SIZE_PTS[s] === 1 ? "" : "s"})`}
-                onClick={() => setSize(size === s ? null : s)}
+                aria-checked={points === p}
+                aria-label={`${p} point${p === 1 ? "" : "s"}`}
+                onClick={() => setPoints(points === p ? null : p)}
                 className={cn(
-                  "h-6 w-7 rounded-[4px] text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-                  size === s && "bg-primary text-primary-foreground hover:bg-primary/90",
+                  "h-6 w-7 rounded-[4px] text-xs font-semibold tabular-nums text-muted-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                  points === p && "bg-primary text-primary-foreground hover:bg-primary/90",
                 )}
               >
-                {SIZE_LABEL[s]}
+                {p}
               </button>
             ))}
           </div>

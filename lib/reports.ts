@@ -1,3 +1,4 @@
+import { countedPoints, placeTasks } from "./effort-data";
 import "server-only";
 import { and, desc, eq, gte, inArray, lt, lte, ne } from "drizzle-orm";
 import { db, schema } from "./db";
@@ -703,7 +704,9 @@ export async function computeWeeklyReport(projectId: string, monday: string, tz:
   let cycle: WeeklyReport["cycle"] = null;
   if (cycleRow) {
     const inCycle = tasks.filter((t) => t.raw.cycleId === cycleRow.id);
-    const pts = (list: typeof inCycle) => list.reduce((n, t) => n + (t.raw.size ? SIZE_POINTS[t.raw.size] : 0), 0);
+    // Points count once, at the highest pointed level (same rule as burndowns).
+    const places = placeTasks(tasks.map((t) => t.raw));
+    const pts = (list: typeof inCycle) => list.reduce((n, t) => n + countedPoints(t.raw, places.get(t.raw.id)), 0);
     const done = inCycle.filter((t) => t.raw.status === "done");
     cycle = {
       id: cycleRow.id,

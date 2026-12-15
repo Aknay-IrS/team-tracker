@@ -4,6 +4,7 @@
 // Pure module: no database access (the engine hands in a row loader) and no
 // server-only imports, so the column guesser can also run in the browser.
 
+import { parseEstimate } from "@/lib/effort";
 import {
   ImportSourceError,
   type CsvColumnMapping,
@@ -138,6 +139,18 @@ function utc(y: number, mo: number, d: number, h = 0, mi = 0, s = 0): Date | nul
 const isoOf = (s: string | undefined) => parseLooseDate(s)?.toISOString();
 const dayOf = (s: string | undefined) => parseLooseDate(s)?.toISOString().slice(0, 10);
 
+/** Seconds (Jira CSV estimates) → minutes. */
+function secondsOf(s: string | undefined): number | undefined {
+  const n = numberOf(s);
+  return n === undefined || n < 0 ? undefined : Math.round(n / 60);
+}
+
+/** "6", "6h", "1h 30m", "2d" → minutes (bare numbers are hours). */
+function hoursOf(s: string | undefined): number | undefined {
+  if (!s?.trim()) return undefined;
+  return parseEstimate(s) ?? undefined;
+}
+
 function numberOf(s: string | undefined): number | undefined {
   if (!s?.trim()) return undefined;
   const n = Number(s.trim().replace(",", "."));
@@ -200,7 +213,10 @@ const GUESS: Record<keyof Required<CsvColumnMapping>, string[]> = {
   reporterEmail: ["reporter email", "creator email", "created by email", "author email"],
   dueDate: ["due date", "due", "deadline", "due on", "end date", "date", "timeline - end", "target date"],
   labels: ["labels", "label", "tags", "tag", "categories", "category"],
-  storyPoints: ["story points", "points", "estimate", "story point estimate", "effort", "size"],
+  storyPoints: ["story points", "points", "story point estimate", "effort", "size"],
+  issueType: ["issue type", "type", "work item type", "item type", "kind", "tracker"],
+  estimate: ["original estimate", "estimate", "estimated hours", "estimate hours", "hours estimate", "time estimate", "planned hours"],
+  remaining: ["remaining estimate", "remaining", "remaining hours", "hours left", "remaining effort"],
   sprint: ["sprint", "iteration", "cycle", "milestone"],
   epic: ["epic", "epic name", "epic link", "feature", "goal", "group", "board name"],
   parentKey: ["parent", "parent task", "parent key", "parent id", "parent item"],
@@ -283,6 +299,8 @@ function jiraReader(headers: string[]): Reader {
     labels: all("Labels"),
     sprints: all("Sprint"),
     points: one("Custom field (Story Points)", "Custom field (Story point estimate)", "Story Points", "Story point estimate"),
+    estimate: one("Original Estimate", "Original estimate"),
+    remaining: one("Remaining Estimate", "Remaining estimate"),
     parent: one("Parent", "Parent id", "Parent key"),
     parentSummary: one("Parent summary"),
     epicLink: one("Custom field (Epic Link)", "Epic Link"),
@@ -378,6 +396,9 @@ function jiraReader(headers: string[]): Reader {
         dueDate: dayOf(cell(row, c.due)),
         labels: cells(row, c.labels).flatMap((v) => v.split(/\s+/)).filter(Boolean),
         storyPoints: numberOf(cell(row, c.points)),
+        issueType: h.type,
+        estimateMinutes: secondsOf(cell(row, c.estimate)),
+        remainingMinutes: secondsOf(cell(row, c.remaining)),
         sprint: sprintName
           ? { sourceId: `sprint:${sprintName}`, name: sprintName, state: index.sprintState[`sprint:${sprintName}`] }
           : undefined,
@@ -490,6 +511,9 @@ function genericReader(headers: string[], mapping: CsvColumnMapping, fileName: s
     due: idx("dueDate"),
     labels: multi("labels"),
     points: idx("storyPoints"),
+    issueType: idx("issueType"),
+    estimate: idx("estimate"),
+    remaining: idx("remaining"),
     sprint: idx("sprint"),
     epic: idx("epic"),
     parent: idx("parentKey"),
@@ -550,6 +574,9 @@ function genericReader(headers: string[], mapping: CsvColumnMapping, fileName: s
         dueDate: dayOf(cell(row, c.due)),
         labels: cells(row, c.labels).flatMap(splitList),
         storyPoints: numberOf(cell(row, c.points)),
+        issueType: cell(row, c.issueType) || undefined,
+        estimateMinutes: hoursOf(cell(row, c.estimate)),
+        remainingMinutes: hoursOf(cell(row, c.remaining)),
         sprint: sprintName
           ? { sourceId: `sprint:${sprintName}`, name: sprintName, state: index.sprintState[`sprint:${sprintName}`] }
           : undefined,

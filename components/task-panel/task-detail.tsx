@@ -18,6 +18,7 @@ import type { TaskStatus } from "@/lib/db/schema";
 import { cn } from "@/lib/utils";
 import { WatchButton } from "./watch-button";
 import { PlanningSection } from "./sections/planning";
+import { EffortSection } from "./sections/effort";
 import { ChecklistSection } from "./sections/checklist";
 import { LabelsSection } from "./sections/labels";
 import { DependenciesSection } from "./sections/dependencies";
@@ -240,6 +241,7 @@ export function TaskDetail({
         </div>
       </header>
 
+      <EffortSection {...section} />
       <PlanningSection {...section} />
       <ChecklistSection {...section} />
       <LabelsSection {...section} />

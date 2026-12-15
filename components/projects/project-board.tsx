@@ -1,5 +1,7 @@
 "use client";
 
+import { PointsChip, TaskTypeIcon } from "@/components/tasks/type-icon";
+import { isEstimatedInPoints, pointsOf } from "@/lib/effort";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
@@ -53,7 +55,6 @@ import {
   ChecklistBadge,
   LabelChips,
   PriorityBadge,
-  SizeBadge,
   TaskKey,
   WaitingBadge,
   type LabelChip,
@@ -656,7 +657,8 @@ function CardBody({
           </span>
         )}
         <TaskKey value={task.key} />
-        {task.size && <SizeBadge size={task.size} className="ml-1 h-4 min-w-4 text-[10px]" />}
+        <TaskTypeIcon type={task.type} className="ml-1" />
+        {isEstimatedInPoints(task) && <PointsChip points={pointsOf(task)} className="ml-1 h-4 min-w-4 text-[10px]" />}
         <span className="flex-1" />
         {menu}
       </div>

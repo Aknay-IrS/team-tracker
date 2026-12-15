@@ -167,7 +167,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
             "Drag a card to move it to another column or reorder it. On a phone, press and hold a card first.",
             "With a keyboard, focus a card's grip handle, press Space to pick it up, use the arrow keys to move it, then Space to drop it or Escape to cancel.",
             "You can also open a card's ••• menu and choose Move to.",
-            "Cards show labels, size, checklist progress, and a Waiting badge when the task is waiting on another task.",
+            "Cards show the task type (epic, story, bug or sub-task; plain tasks have no icon), story points, labels, checklist progress, and a Waiting badge when the task is waiting on another task.",
             "Use + at the top of a column, or New task, to add a task to this project.",
             "Click a card's title to open and edit it.",
           ],
@@ -183,9 +183,10 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           points: [
             "A cycle is a 1- or 2-week block of planned work. The owner or an admin creates cycles with New cycle and starts one with Start cycle. Only one can be active at a time.",
             "The Backlog is every unfinished one-off task that isn't in a cycle. Use a task's Move to menu to put it in a cycle or back in the backlog.",
-            "Sizes S, M and L count as 1, 2 and 3 points. The active cycle shows points done and days left.",
+            "Give tasks story points from a task's ••• menu or its panel. The active cycle shows points done and days left.",
+            "Points count once, at the highest level that has them: a 5-point story already covers its tasks, so points on those tasks aren't added again.",
             "Complete cycle moves unfinished tasks into the next planned cycle, or back to the backlog if there isn't one. Cycles whose end date has passed are completed automatically each morning, and the next planned cycle starts.",
-            "The burndown chart shows the points remaining each day against an ideal straight line.",
+            "The burndown chart shows the work remaining each day against an ideal straight line, in story points or hours (the owner or an admin picks which in Reports → Effort and burndown).",
           ],
         },
         {
@@ -228,7 +229,9 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
         {
           title: "What's on a task",
           points: [
-            "Planning: size (S, M, L), goal and cycle.",
+            "Type and effort: epic, story, task, bug or sub-task; its parent; story points; an estimate in hours; time logged against it; and what's left.",
+            "Estimates accept 6, 6h, 1h 30m or 2d (a day is 8 hours). An epic can hold stories, tasks and bugs; a story can hold tasks, bugs and sub-tasks.",
+            "Planning: goal and cycle.",
             "Checklist: small steps. Promote to task turns an item into its own task, linked as a sub-task.",
             "Labels: tags shared across the workspace. Type a new name to create one.",
             "Dependencies: tasks this one is waiting on. A task can't wait on itself or create a loop.",
@@ -314,7 +317,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
     match: (p) => p === "/reports",
     page: {
       title: "Reports",
-      summary: "A weekly report for each project, ready to send to your manager or client.",
+      summary: "A weekly report for each project, ready to send to your manager or client, plus effort against estimates and burndown charts.",
       topics: [
         {
           title: "What's in a report",
@@ -322,6 +325,16 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
             "Tasks completed, in progress, blocked, overdue and newly created that week (Monday to Sunday).",
             "Hours logged, per person.",
             "Progress of the active cycle (in points) and of the project's goals.",
+          ],
+        },
+        {
+          title: "Effort and burndown",
+          points: [
+            "Pick a cycle to see its burndown (work left each day) and burnup (work done against total scope), in story points or hours.",
+            "Velocity shows the points committed and done in each of the last 8 completed cycles, with hours logged.",
+            "Tables compare estimates with time logged for each epic and story (including everything under them), each person and each type. Amber means more than 10% over the estimate.",
+            "Took longer than estimated lists the tasks furthest over their estimate.",
+            "Remaining is a task's estimate minus time logged, unless someone set it by hand in the task panel. Done tasks have nothing left.",
           ],
         },
         {
@@ -746,7 +759,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
         {
           title: "What comes across",
           points: [
-            "Issues become tasks, with priority, due date, labels and size (story points: 1–2 small, 3–5 medium, more large).",
+            "Issues become tasks, with priority, due date, labels, story points, type (story, bug or task) and the original and remaining estimates.",
             "Epics become goals, sprints become cycles, and sub-tasks become checklist items on their parent.",
             "\"Blocks\" links become dependencies. Comments and attachments up to 4 MB come across from Jira Cloud and Tuleap.",
             "Each task's notes end with where it came from, e.g. \"Imported from ABC-123 (Jira)\", and the original assignee when they weren't matched.",

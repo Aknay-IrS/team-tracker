@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from
 import { db, schema } from "./db";
 import { decrypt, decryptOpt } from "./crypto";
 import type { CurrentUser } from "./auth";
-import type { Cadence, Priority, ProjectStatus, TaskSize, TaskStatus } from "./db/schema";
+import type { Cadence, Priority, ProjectStatus, TaskSize, TaskStatus, TaskType } from "./db/schema";
 import { formatTaskKey, parseTaskKey } from "./key-format";
 import { currentPeriods, recentPeriods } from "./periods";
 
@@ -58,6 +58,13 @@ export type TaskView = {
   assigneeName: string | null;
   createdById: string | null;
   size: TaskSize | null;
+  type: TaskType;
+  /** Story points; null = not estimated. */
+  points: number | null;
+  /** Original estimate in minutes; null = not estimated. */
+  estimateMinutes: number | null;
+  /** Remaining effort set by hand (minutes); null = estimate minus time logged. */
+  remainingMinutes: number | null;
   goalId: string | null;
   cycleId: string | null;
   customStatusId: string | null;
@@ -288,6 +295,10 @@ export async function listTasks(user: CurrentUser, f: TaskFilters = {}): Promise
       assigneeName: r.assigneeName,
       createdById: t.createdById,
       size: t.size,
+      type: t.type,
+      points: t.points,
+      estimateMinutes: t.estimateMinutes,
+      remainingMinutes: t.remainingMinutes,
       goalId: t.goalId,
       cycleId: t.cycleId,
       customStatusId: t.customStatusId,

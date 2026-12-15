@@ -1,5 +1,6 @@
 "use server";
 
+import { SIZE_POINTS } from "@/lib/effort";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { and, eq, ne } from "drizzle-orm";
@@ -141,7 +142,9 @@ const PlanInput = z.object({
   taskId: id,
   /** null = backlog; undefined = unchanged. */
   cycleId: id.nullable().optional(),
+  /** Legacy S/M/L; also sets the matching story points. */
   size: z.enum(["s", "m", "l"]).nullable().optional(),
+  points: z.number().int().min(0).max(100).nullable().optional(),
 });
 
 /**
@@ -168,7 +171,11 @@ export async function planTask(input: z.input<typeof PlanInput>): Promise<Action
     }
     set.cycleId = p.cycleId;
   }
-  if (p.size !== undefined && p.size !== task.size) set.size = p.size;
+  if (p.size !== undefined && p.size !== task.size) {
+    set.size = p.size;
+    if (p.points === undefined) set.points = p.size ? SIZE_POINTS[p.size] : null;
+  }
+  if (p.points !== undefined && p.points !== task.points) set.points = p.points;
   if (!Object.keys(set).length) return { ok: true, id: task.id };
 
   await db
@@ -187,7 +194,9 @@ export async function planTask(input: z.input<typeof PlanInput>): Promise<Action
       data: { from: task.cycleId, to: set.cycleId ?? null, fromName, toName },
     });
   }
-  if ("size" in set) {
+  if ("points" in set) {
+    await recordActivity({ taskId: task.id, actorId: user.id, kind: "points", data: { from: task.points, to: set.points ?? null } });
+  } else if ("size" in set) {
     await recordActivity({ taskId: task.id, actorId: user.id, kind: "size", data: { from: task.size, to: set.size ?? null } });
   }
   changed();

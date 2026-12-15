@@ -19,8 +19,11 @@ function niceStep(max: number) {
 
 const fmt = (n: number) => (Math.round(n * 10) / 10).toString();
 
-/** Remaining points per day vs an ideal straight line, plain SVG. */
-export function BurndownChart({ data }: { data: Burndown }) {
+/**
+ * Burndown (work left per day vs an ideal straight line) or burnup (work done
+ * per day vs total scope), in points or hours. Plain SVG.
+ */
+export function BurndownChart({ data, mode = "down", title }: { data: Burndown; mode?: "down" | "up"; title?: string }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(520);
   const [hover, setHover] = useState<number | null>(null);
@@ -35,10 +38,15 @@ export function BurndownChart({ data }: { data: Burndown }) {
     return () => ro.disconnect();
   }, []);
 
+  const unit = data.unit === "hours" ? "hour" : "point";
+  const Unit = data.unit === "hours" ? "Hours" : "Points";
+  const up = mode === "up";
+  // What the main line shows each day.
+  const valueOf = (p: { remaining: number; scope: number }) => (up ? Math.round((p.scope - p.remaining) * 10) / 10 : p.remaining);
   const n = diffDays(data.startDate, data.endDate) + 1;
   const days = Array.from({ length: n }, (_, i) => addDayKeys(data.startDate, i));
-  const ideal = (i: number) => (n > 1 ? data.scope * (1 - i / (n - 1)) : 0);
-  const yMaxRaw = Math.max(1, data.scope, ...data.actual.map((p) => p.remaining));
+  const ideal = (i: number) => (n > 1 ? (up ? data.scope * (i / (n - 1)) : data.scope * (1 - i / (n - 1))) : 0);
+  const yMaxRaw = Math.max(1, data.scope, ...data.actual.map((p) => Math.max(p.remaining, p.scope)));
   const step = niceStep(yMaxRaw);
   const yMax = Math.ceil(yMaxRaw / step) * step;
   const ticks = Array.from({ length: yMax / step + 1 }, (_, i) => i * step);
@@ -55,18 +63,19 @@ export function BurndownChart({ data }: { data: Burndown }) {
   const last = data.actual.at(-1);
   const lastIdx = data.actual.length - 1;
   const idealNow = lastIdx >= 0 ? ideal(lastIdx) : data.scope;
-  const gap = last ? last.remaining - idealNow : 0;
+  // Behind the ideal line: more left (burndown) or less done (burnup).
+  const gap = last ? (up ? idealNow - valueOf(last) : last.remaining - idealNow) : 0;
   const daysLeft = diffDays(data.today, data.endDate) + 1;
+  const when = daysLeft > 1 ? `${plural(daysLeft, "day")} left` : daysLeft === 1 ? "last day" : "cycle has ended";
+  const units = (v: number) => `${fmt(v)} ${unit}${fmt(v) === "1" ? "" : "s"}`;
   const summary = last
-    ? `${plural(last.remaining, "point")} of ${data.scope} remaining, ${daysLeft > 1 ? `${plural(daysLeft, "day")} left` : daysLeft === 1 ? "last day" : "cycle has ended"}. ` +
-      (Math.abs(gap) < 0.5
-        ? "On track with the ideal line."
-        : gap > 0
-          ? `${fmt(gap)} point${fmt(gap) === "1" ? "" : "s"} behind the ideal line.`
-          : `${fmt(-gap)} point${fmt(-gap) === "1" ? "" : "s"} ahead of the ideal line.`)
+    ? (up ? `${units(valueOf(last))} done of ${fmt(last.scope)}, ${when}. ` : `${units(last.remaining)} of ${fmt(data.scope)} remaining, ${when}. `) +
+      (Math.abs(gap) < 0.5 ? "On track with the ideal line." : gap > 0 ? `${units(gap)} behind the ideal line.` : `${units(-gap)} ahead of the ideal line.`) +
+      (data.unestimated ? ` ${plural(data.unestimated, "task")} without an estimate count${data.unestimated === 1 ? "s" : ""} as 0.` : "")
     : "The cycle hasn't started yet.";
 
-  const path = data.actual.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(p.remaining)}`).join(" ");
+  const path = data.actual.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(valueOf(p))}`).join(" ");
+  const scopePath = data.actual.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(p.scope)}`).join(" ");
   const h = hover !== null && hover <= lastIdx ? hover : null;
 
   function onMove(e: React.PointerEvent<SVGRectElement>) {
@@ -80,15 +89,24 @@ export function BurndownChart({ data }: { data: Burndown }) {
     <figure className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <figcaption id={titleId} className="text-[13px] font-semibold">
-          Burndown <span className="font-normal text-muted-foreground">· remaining points per day</span>
+          {title ?? (up ? "Burnup" : "Burndown")}{" "}
+          <span className="font-normal text-muted-foreground">· {up ? `${unit}s done per day` : `remaining ${unit}s per day`}</span>
         </figcaption>
         <ul className="flex items-center gap-3 text-xs text-muted-foreground" aria-label="Legend">
           <li className="flex items-center gap-1.5">
             <svg width="16" height="8" aria-hidden>
               <line x1="0" x2="16" y1="4" y2="4" className="stroke-primary" strokeWidth="2" />
             </svg>
-            Remaining
+            {up ? "Done" : "Remaining"}
           </li>
+          {up && (
+            <li className="flex items-center gap-1.5">
+              <svg width="16" height="8" aria-hidden>
+                <line x1="0" x2="16" y1="4" y2="4" className="stroke-amber-500" strokeWidth="2" />
+              </svg>
+              Scope
+            </li>
+          )}
           <li className="flex items-center gap-1.5">
             <svg width="16" height="8" aria-hidden>
               <line x1="0" x2="16" y1="4" y2="4" className="stroke-muted-foreground/60" strokeWidth="1.5" strokeDasharray="3 3" />
@@ -123,7 +141,7 @@ export function BurndownChart({ data }: { data: Burndown }) {
             textAnchor="middle"
             className="fill-muted-foreground text-[10px]"
           >
-            Points
+            {Unit}
           </text>
           {/* X axis labels */}
           {days.map((d, i) =>
@@ -164,13 +182,17 @@ export function BurndownChart({ data }: { data: Burndown }) {
           {/* Ideal */}
           <line
             x1={x(0)}
-            y1={y(data.scope)}
+            y1={y(up ? 0 : data.scope)}
             x2={x(n - 1)}
-            y2={y(0)}
+            y2={y(up ? data.scope : 0)}
             className="stroke-muted-foreground/60"
             strokeWidth={1.5}
             strokeDasharray="4 4"
           />
+          {/* Scope (burnup) */}
+          {up && data.actual.length > 1 && (
+            <path d={scopePath} fill="none" className="stroke-amber-500" strokeWidth={2} strokeLinejoin="round" />
+          )}
           {/* Actual */}
           {data.actual.length > 1 && (
             <path d={path} fill="none" className="stroke-primary" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
@@ -179,7 +201,7 @@ export function BurndownChart({ data }: { data: Burndown }) {
             <circle
               key={p.day}
               cx={x(i)}
-              cy={y(p.remaining)}
+              cy={y(valueOf(p))}
               r={i === lastIdx || i === h ? 4 : 2.5}
               className="fill-primary stroke-card"
               strokeWidth={2}
@@ -210,9 +232,15 @@ export function BurndownChart({ data }: { data: Burndown }) {
           >
             <div className="font-medium">{shortDay(data.actual[h].day, data.today)}</div>
             <div className="flex justify-between gap-3 tabular-nums">
-              <span className="text-muted-foreground">Remaining</span>
-              {data.actual[h].remaining}
+              <span className="text-muted-foreground">{up ? "Done" : "Remaining"}</span>
+              {fmt(valueOf(data.actual[h]))}
             </div>
+            {up && (
+              <div className="flex justify-between gap-3 tabular-nums">
+                <span className="text-muted-foreground">Scope</span>
+                {fmt(data.actual[h].scope)}
+              </div>
+            )}
             <div className="flex justify-between gap-3 tabular-nums">
               <span className="text-muted-foreground">Ideal</span>
               {fmt(ideal(h))}
@@ -231,7 +259,8 @@ export function BurndownChart({ data }: { data: Burndown }) {
           <thead className="text-muted-foreground">
             <tr className="border-b">
               <th scope="col" className="py-1 font-medium">Day</th>
-              <th scope="col" className="py-1 text-right font-medium">Remaining</th>
+              <th scope="col" className="py-1 text-right font-medium">{up ? "Done" : "Remaining"}</th>
+              {up && <th scope="col" className="py-1 text-right font-medium">Scope</th>}
               <th scope="col" className="py-1 text-right font-medium">Ideal</th>
             </tr>
           </thead>
@@ -242,7 +271,8 @@ export function BurndownChart({ data }: { data: Burndown }) {
                   {shortDay(p.day, data.today)}
                   {p.day === data.today && <span className="text-muted-foreground"> (today)</span>}
                 </th>
-                <td className="py-1 text-right">{p.remaining}</td>
+                <td className="py-1 text-right">{fmt(valueOf(p))}</td>
+                {up && <td className="py-1 text-right">{fmt(p.scope)}</td>}
                 <td className="py-1 text-right">{fmt(ideal(i))}</td>
               </tr>
             ))}
