@@ -36,7 +36,9 @@ import { cn } from "@/lib/utils";
 import { COLOR_CLASSES, PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL } from "@/lib/constants";
 import { deleteTasks, saveTask, setTaskPaused } from "@/app/actions/work";
 import type { Member, TaskView } from "@/lib/data";
-import type { Cadence, Priority, TaskStatus } from "@/lib/db/schema";
+import type { Cadence, Priority, TaskStatus, TaskType } from "@/lib/db/schema";
+import { POINT_SCALE, TASK_TYPES } from "@/lib/effort";
+import { TaskTypeIcon } from "./type-icon";
 import { PriorityIcon, STATUS_STYLE } from "./badges";
 
 export type ProjectOption = { id: string; name: string; color: string; memberIds: string[] };
@@ -50,6 +52,7 @@ const TYPE_OPTIONS = [
 const PERSONAL = "__personal";
 const DEFAULT_ASSIGNEE = "__me";
 const UNASSIGNED = "__none";
+const NO_POINTS = "__none_pts";
 
 const toDay = (d: Date) => format(d, "yyyy-MM-dd");
 const fromDay = (s: string) => {
@@ -66,6 +69,9 @@ type FormState = {
   priority: Priority;
   assigneeId: string;
   dueDate: string;
+  workType: TaskType;
+  points: string;
+  estimate: string;
 };
 
 function initialState(task?: TaskView, defaultProjectId?: string, defaultCadence?: Cadence): FormState {
@@ -79,6 +85,9 @@ function initialState(task?: TaskView, defaultProjectId?: string, defaultCadence
       priority: task.priority,
       assigneeId: task.assigneeId ?? UNASSIGNED,
       dueDate: task.dueDate ?? "",
+      workType: task.type,
+      points: task.points === null ? NO_POINTS : String(task.points),
+      estimate: "",
     };
   }
   return {
@@ -90,6 +99,9 @@ function initialState(task?: TaskView, defaultProjectId?: string, defaultCadence
     priority: "medium",
     assigneeId: DEFAULT_ASSIGNEE,
     dueDate: "",
+    workType: "task",
+    points: NO_POINTS,
+    estimate: "",
   };
 }
 
@@ -169,6 +181,13 @@ export function TaskDialog({
         priority: form.priority,
         assigneeId,
         dueDate: form.cadence === "once" ? form.dueDate : "",
+        ...(!editing && form.cadence === "once"
+          ? {
+              workType: form.workType,
+              points: form.points === NO_POINTS ? null : Number(form.points),
+              estimate: form.estimate.trim() || undefined,
+            }
+          : {}),
       });
       if (res.ok) {
         toast.success(editing ? "Task updated" : "Task created");
@@ -234,7 +253,7 @@ export function TaskDialog({
             </div>
 
             <div className="grid gap-2">
-              <Label id={`type-${idp}`}>Type</Label>
+              <Label id={`type-${idp}`}>Schedule</Label>
               <ToggleGroup
                 type="single"
                 spacing={1}
@@ -369,6 +388,55 @@ export function TaskDialog({
                 </div>
               )}
             </div>
+
+            {!editing && form.cadence === "once" && (
+              <div className="grid gap-x-4 gap-y-5 sm:grid-cols-3">
+                <div className="grid gap-2">
+                  <Label htmlFor={`worktype-${idp}`}>Work type</Label>
+                  <Select value={form.workType} onValueChange={(v) => set("workType", v as TaskType)}>
+                    <SelectTrigger id={`worktype-${idp}`} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TASK_TYPES.map((t) => (
+                        <SelectItem key={t.value} value={t.value}>
+                          <TaskTypeIcon type={t.value} showTask />
+                          {t.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor={`points-${idp}`}>Story points</Label>
+                  <Select value={form.points} onValueChange={(v) => set("points", v)}>
+                    <SelectTrigger id={`points-${idp}`} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_POINTS}>None</SelectItem>
+                      {POINT_SCALE.map((p) => (
+                        <SelectItem key={p} value={String(p)}>
+                          {p} point{p === 1 ? "" : "s"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor={`estimate-${idp}`}>
+                    Estimate <span className="font-normal text-muted-foreground">(hours)</span>
+                  </Label>
+                  <Input
+                    id={`estimate-${idp}`}
+                    value={form.estimate}
+                    onChange={(e) => set("estimate", e.target.value)}
+                    placeholder="e.g. 6h or 2d"
+                    maxLength={40}
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="grid gap-2">
               <Label htmlFor={`notes-${idp}`}>

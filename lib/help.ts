@@ -97,6 +97,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           points: [
             "Every task has an ID like WEB-12: the project's key and a number. Personal tasks use T, like T-4.",
             "Click a task's title to open it in a panel on the right. Edit fields, add a checklist, labels, comments and files, log time, and see its full history.",
+            "Log time on a one-off task straight from its row: hover it and click the clock (Log time), without opening it.",
             "Use the link icon next to the ID to copy a shareable link to the task.",
           ],
         },
@@ -167,6 +168,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
             "Drag a card to move it to another column or reorder it. On a phone, press and hold a card first.",
             "With a keyboard, focus a card's grip handle, press Space to pick it up, use the arrow keys to move it, then Space to drop it or Escape to cancel.",
             "You can also open a card's ••• menu and choose Move to.",
+            "Log time straight from a task's ••• menu (Log time), without opening it.",
             "Cards show the task type (epic, story, bug or sub-task; plain tasks have no icon), story points, labels, checklist progress, and a Waiting badge when the task is waiting on another task.",
             "Use + at the top of a column, or New task, to add a task to this project.",
             "Click a card's title to open and edit it.",
@@ -184,6 +186,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
             "A cycle is a 1- or 2-week block of planned work. The owner or an admin creates cycles with New cycle and starts one with Start cycle. Only one can be active at a time.",
             "The Backlog is every unfinished one-off task that isn't in a cycle. Use a task's Move to menu to put it in a cycle or back in the backlog.",
             "Give tasks story points from a task's ••• menu or its panel. The active cycle shows points done and days left.",
+            "Log time straight from a task's ••• menu (Log time), without opening it.",
             "Points count once, at the highest level that has them: a 5-point story already covers its tasks, so points on those tasks aren't added again.",
             "Complete cycle moves unfinished tasks into the next planned cycle, or back to the backlog if there isn't one. Cycles whose end date has passed are completed automatically each morning, and the next planned cycle starts.",
             "The burndown chart shows the work remaining each day against an ideal straight line, in story points or hours (the owner or an admin picks which in Reports → Effort and burndown).",
@@ -200,6 +203,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           points: [
             "Recurring lists the project's daily and weekly routines. Check them off here or on Today.",
             "All tasks shows every task in the project as a list.",
+            "Log time on a one-off task straight from its row: hover it and click the clock (Log time), without opening it.",
           ],
         },
         {
@@ -230,6 +234,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           title: "What's on a task",
           points: [
             "Type and effort: epic, story, task, bug or sub-task; its parent; story points; an estimate in hours; time logged against it; and what's left.",
+            "When you create a one-off task you can set its work type, story points and estimate straight away; Schedule picks one-off, daily or weekly.",
             "Estimates accept 6, 6h, 1h 30m or 2d (a day is 8 hours). An epic can hold stories, tasks and bugs; a story can hold tasks, bugs and sub-tasks.",
             "Planning: goal and cycle.",
             "Checklist: small steps. Promote to task turns an item into its own task, linked as a sub-task.",

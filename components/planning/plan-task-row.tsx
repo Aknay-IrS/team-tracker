@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { ArrowRightIcon, CheckIcon, InboxIcon, Loader2Icon, MoreHorizontalIcon, PlusIcon, RulerIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, ClockIcon, InboxIcon, Loader2Icon, MoreHorizontalIcon, PlusIcon, RulerIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { StatusBadge, STATUS_STYLE } from "@/components/tasks/badges";
 import { PersonAvatar } from "@/components/projects/project-bits";
+import { LogTimeDialog } from "@/components/tasks/log-time-dialog";
 import { useOpenTask } from "@/components/task-panel/use-open-task";
 import { planTask } from "@/app/actions/cycles";
 import { saveTask } from "@/app/actions/work";
@@ -34,6 +35,7 @@ export type MoveTarget = { id: string | null; name: string; hint?: string };
 /** One task in a cycle / the backlog: key, type, title (opens the panel), status, points, assignee, move menu. */
 export function PlanTaskRow({ task, targets }: { task: PlanTask; targets: MoveTarget[] }) {
   const [pending, start] = useTransition();
+  const [logOpen, setLogOpen] = useState(false);
   const { open } = useOpenTask();
   const done = task.status === "done";
 
@@ -126,8 +128,19 @@ export function PlanTaskRow({ task, targets }: { task: PlanTask; targets: MoveTa
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
+          {task.cadence === "once" && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setLogOpen(true)}>
+                <ClockIcon /> Log time
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {task.cadence === "once" && (
+        <LogTimeDialog taskId={task.id} taskKey={task.key} taskTitle={task.title} open={logOpen} onOpenChange={setLogOpen} />
+      )}
     </li>
   );
 }

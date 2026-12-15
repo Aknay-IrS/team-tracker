@@ -36,6 +36,7 @@ import {
   ArrowDownToLineIcon,
   ArrowUpToLineIcon,
   CalendarIcon,
+  ClockIcon,
   GripVerticalIcon,
   MoreHorizontalIcon,
   PlusIcon,
@@ -51,6 +52,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TaskDialog } from "@/components/tasks/task-dialog";
+import { LogTimeDialog } from "@/components/tasks/log-time-dialog";
 import {
   ChecklistBadge,
   LabelChips,
@@ -545,6 +547,7 @@ function SortableCard({
     id: task.id,
   });
   const style = { transform: CSS.Translate.toString(transform), transition };
+  const [logOpen, setLogOpen] = useState(false);
   const on = listeners as
     | {
         onMouseDown?: React.MouseEventHandler;
@@ -554,72 +557,86 @@ function SortableCard({
     | undefined;
 
   return (
-    <li
-      ref={setNodeRef}
-      style={style}
-      // Mouse/touch drag from anywhere on the card; keyboard drag from the handle only.
-      onMouseDown={on?.onMouseDown}
-      onTouchStart={on?.onTouchStart}
-      className={cn("touch-manipulation", isDragging && "opacity-40")}
-    >
-      <CardBody
-        task={task}
-        today={today}
-        labels={labels}
-        meta={meta}
-        handle={
-          <button
-            type="button"
-            ref={setActivatorNodeRef}
-            {...attributes}
-            onKeyDown={on?.onKeyDown}
-            aria-label={`Drag ${task.key}: ${task.title}`}
-            className="-ml-1.5 grid h-5 w-4 shrink-0 cursor-grab place-items-center rounded-sm text-muted-foreground/40 transition-colors outline-none group-hover:text-muted-foreground hover:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
-          >
-            <GripVerticalIcon className="size-3.5" aria-hidden />
-          </button>
-        }
-        menu={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                // Opening the menu must not start a drag.
-                onMouseDown={(e) => e.stopPropagation()}
-                className="-my-1 -mr-1.5 size-6 text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
-                aria-label={`Move “${task.title}”`}
-              >
-                <MoreHorizontalIcon className="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuLabel className="text-xs text-muted-foreground">Move to</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {columns
-                .filter((c) => c.id !== column.id)
-                .map((c) => (
-                  <DropdownMenuItem key={c.id} onSelect={() => onMove(task.id, c.id, "top")}>
-                    <span className={cn("size-2 rounded-full", COLUMN_ACCENT[c.category])} aria-hidden />
-                    <span className="truncate">{c.name}</span>
-                  </DropdownMenuItem>
-                ))}
-              {count > 1 && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem disabled={index === 0} onSelect={() => onMove(task.id, column.id, "top")}>
-                    <ArrowUpToLineIcon /> Top of column
-                  </DropdownMenuItem>
-                  <DropdownMenuItem disabled={index === count - 1} onSelect={() => onMove(task.id, column.id, "bottom")}>
-                    <ArrowDownToLineIcon /> Bottom of column
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        }
-      />
-    </li>
+    <>
+      <li
+        ref={setNodeRef}
+        style={style}
+        // Mouse/touch drag from anywhere on the card; keyboard drag from the handle only.
+        onMouseDown={on?.onMouseDown}
+        onTouchStart={on?.onTouchStart}
+        className={cn("touch-manipulation", isDragging && "opacity-40")}
+      >
+        <CardBody
+          task={task}
+          today={today}
+          labels={labels}
+          meta={meta}
+          handle={
+            <button
+              type="button"
+              ref={setActivatorNodeRef}
+              {...attributes}
+              onKeyDown={on?.onKeyDown}
+              aria-label={`Drag ${task.key}: ${task.title}`}
+              className="-ml-1.5 grid h-5 w-4 shrink-0 cursor-grab place-items-center rounded-sm text-muted-foreground/40 transition-colors outline-none group-hover:text-muted-foreground hover:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+            >
+              <GripVerticalIcon className="size-3.5" aria-hidden />
+            </button>
+          }
+          menu={
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  // Opening the menu must not start a drag.
+                  onMouseDown={(e) => e.stopPropagation()}
+                  className="-my-1 -mr-1.5 size-6 text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
+                  aria-label={`Move “${task.title}”`}
+                >
+                  <MoreHorizontalIcon className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuLabel className="text-xs text-muted-foreground">Move to</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {columns
+                  .filter((c) => c.id !== column.id)
+                  .map((c) => (
+                    <DropdownMenuItem key={c.id} onSelect={() => onMove(task.id, c.id, "top")}>
+                      <span className={cn("size-2 rounded-full", COLUMN_ACCENT[c.category])} aria-hidden />
+                      <span className="truncate">{c.name}</span>
+                    </DropdownMenuItem>
+                  ))}
+                {count > 1 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem disabled={index === 0} onSelect={() => onMove(task.id, column.id, "top")}>
+                      <ArrowUpToLineIcon /> Top of column
+                    </DropdownMenuItem>
+                    <DropdownMenuItem disabled={index === count - 1} onSelect={() => onMove(task.id, column.id, "bottom")}>
+                      <ArrowDownToLineIcon /> Bottom of column
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {task.cadence === "once" && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => setLogOpen(true)}>
+                      <ClockIcon /> Log time
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          }
+        />
+      </li>
+      {/* Outside the <li>: events from the (portalled) dialog would otherwise bubble into the drag listeners. */}
+      {task.cadence === "once" && (
+        <LogTimeDialog taskId={task.id} taskKey={task.key} taskTitle={task.title} open={logOpen} onOpenChange={setLogOpen} />
+      )}
+    </>
   );
 }
 

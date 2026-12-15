@@ -6,7 +6,7 @@ import { useEffect, useMemo, useOptimistic, useState, useSyncExternalStore, useT
 import { useSearchParams } from "next/navigation";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { AlertCircleIcon, CalendarIcon, CheckIcon, ChevronDownIcon, PauseIcon, Trash2Icon, UserIcon, XIcon } from "lucide-react";
+import { AlertCircleIcon, CalendarIcon, CheckIcon, ChevronDownIcon, ClockIcon, PauseIcon, Trash2Icon, UserIcon, XIcon } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -49,6 +49,7 @@ import {
 import { getTaskMeta, type TaskMetaResult } from "@/app/actions/board";
 import type { ProjectOption } from "./task-dialog";
 import { useOpenTask } from "@/components/task-panel/use-open-task";
+import { LogTimeDialog } from "./log-time-dialog";
 
 type Optimistic =
   | { type: "checkin"; id: string; done: boolean }
@@ -106,6 +107,7 @@ const COL = {
   due: "sm:w-[68px]",
   status: "sm:w-[100px]",
   avatar: "w-6 shrink-0",
+  action: "w-6 shrink-0",
 };
 
 const fromDay = (s: string) => {
@@ -148,6 +150,9 @@ export function TaskList({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const today = useToday(todayProp);
   const { open: openTask } = useOpenTask();
+  // Quick "Log time" (one dialog for the whole list; the task stays set while it animates closed).
+  const [logTask, setLogTask] = useState<TaskView | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
 
   // Label filter (`?label=id,id`, set by the filter bar): tasks with any of the labels.
   const labelParam = useSearchParams().get("label") ?? "";
@@ -238,6 +243,7 @@ export function TaskList({
               <span className={COL.due}>Due</span>
               <span className={COL.status}>Status</span>
             </div>
+            <span className={cn("hidden sm:block", COL.action)} aria-hidden />
             <span className={cn("hidden sm:block", COL.avatar)} aria-hidden />
           </div>
         )}
@@ -378,6 +384,24 @@ export function TaskList({
                   </div>
                 </div>
 
+                <span className={cn("flex justify-end max-sm:mt-px", COL.action)}>
+                  {t.cadence === "once" && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => {
+                        setLogTask(t);
+                        setLogOpen(true);
+                      }}
+                      aria-label={`Log time on ${t.key}`}
+                      title="Log time"
+                      className="size-6 text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                    >
+                      <ClockIcon className="size-3.5" />
+                    </Button>
+                  )}
+                </span>
+
                 <span className={cn("flex justify-end max-sm:mt-px", COL.avatar)}>
                   {t.assigneeName ? (
                     <Tooltip>
@@ -475,6 +499,16 @@ export function TaskList({
             </Button>
           </div>
         </div>
+      )}
+
+      {logTask && (
+        <LogTimeDialog
+          taskId={logTask.id}
+          taskKey={logTask.key}
+          taskTitle={logTask.title}
+          open={logOpen}
+          onOpenChange={setLogOpen}
+        />
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 "use server";
 
+import { MAX_ESTIMATE_MINUTES, parseEstimate } from "@/lib/effort";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, ne } from "drizzle-orm";
@@ -62,6 +63,11 @@ const TaskInput = z.object({
   priority: z.enum(["low", "medium", "high", "urgent"]).default("medium"),
   assigneeId: optId,
   dueDate: optDate,
+  /** New one-off tasks only (edit these in the task panel). */
+  workType: z.enum(["epic", "story", "task", "bug", "subtask"]).optional(),
+  points: z.number().int().min(0).max(100).nullable().optional(),
+  /** "6h", "1h 30m", "2d"…; empty = none. */
+  estimate: z.string().max(40).optional(),
 });
 export type TaskInput = z.input<typeof TaskInput>;
 
@@ -138,6 +144,13 @@ export async function saveTask(input: TaskInput): Promise<ActionResult> {
     return { ok: true, id: t.id };
   }
 
+  // Effort fields on creation (one-off tasks).
+  let estimateMinutes: number | null = null;
+  if (t.cadence === "once" && t.estimate?.trim()) {
+    estimateMinutes = parseEstimate(t.estimate);
+    if (estimateMinutes === null) return fail('Use hours for the estimate, for example "6", "6h", "1h 30m" or "2d".');
+    if (estimateMinutes > MAX_ESTIMATE_MINUTES) return fail("That estimate is more than 1,000 hours. Split the work into smaller tasks.");
+  }
   const id = randomUUID();
   const assigneeId = t.assigneeId ?? user.id;
   const number = await allocateTaskNumber(values.projectId);
@@ -150,6 +163,9 @@ export async function saveTask(input: TaskInput): Promise<ActionResult> {
     assigneeId,
     createdById: user.id,
     completedAt: status === "done" ? new Date() : null,
+    ...(t.cadence === "once"
+      ? { type: t.workType ?? "task", points: t.points ?? null, estimateMinutes }
+      : {}),
   });
   await recordActivity({ taskId: id, actorId: user.id, kind: "created", data: {} });
   await safeWatch(id, user.id);
