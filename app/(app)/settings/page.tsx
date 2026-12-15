@@ -8,6 +8,8 @@ import { SecurityCard } from "@/components/settings/security-card";
 import { NotificationsCard } from "@/components/settings/notifications-card";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { ApiTokensCard } from "@/components/settings/api-tokens-card";
+import { BuddySettingsCard } from "@/components/buddy/buddy-settings-card";
+import { getBuddyAllowed } from "@/components/buddy/allowed";
 import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -27,6 +29,14 @@ export default function SettingsPage() {
         <SettingsSection title="Appearance" description="Theme and accent colour. Saved on this device only.">
           <AppearanceCard />
         </SettingsSection>
+        <SettingsSection
+          title="Desk buddy"
+          description="A tiny character that strolls along the bottom of the screen now and then, does a little gag, and leaves."
+        >
+          <Suspense fallback={<Skeleton className="h-[19rem] rounded-xl" />}>
+            <DeskBuddy />
+          </Suspense>
+        </SettingsSection>
         <NotificationsCard />
         <SettingsSection title="Security" description="Your password and the devices you're signed in on.">
           <SecurityCard />
@@ -40,4 +50,8 @@ export default function SettingsPage() {
 async function Profile() {
   const user = await requireUser();
   return <ProfileForm initial={{ name: user.name, email: user.email, timezone: user.timezone, role: user.role }} />;
+}
+
+async function DeskBuddy() {
+  return <BuddySettingsCard allowed={await getBuddyAllowed()} />;
 }

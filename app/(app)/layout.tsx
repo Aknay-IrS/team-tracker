@@ -10,6 +10,8 @@ import { TaskPanelHost } from "@/components/task-panel/task-panel-host";
 import { CommandPalette } from "@/components/search/command-palette";
 import { InstallPrompt } from "@/components/push/install-prompt";
 import { LicenceNotice } from "@/components/licence/licence-notice";
+import { BuddyMount } from "@/components/buddy/buddy-mount";
+import { getBuddyAllowed } from "@/components/buddy/allowed";
 import { isLicenceIssuer } from "@/lib/license-issuer";
 import { getCurrentUser } from "@/lib/auth";
 import { getBrand } from "@/lib/brand";
@@ -55,6 +57,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         </div>
         <TaskPanelHost />
         <InstallPrompt />
+        <Suspense fallback={null}>
+          <DeskBuddy />
+        </Suspense>
       </SidebarInset>
     </SidebarProvider>
   );
@@ -75,6 +80,11 @@ async function AdminNav() {
       {isLicenceIssuer(user) && <NavGroup items="owner" />}
     </>
   );
+}
+
+/** The decorative desk buddy, only when the workspace allows it (Admin → Workspace). */
+async function DeskBuddy() {
+  return <BuddyMount allowed={await getBuddyAllowed()} />;
 }
 
 /** Workspace name from Admin → Branding (falls back to the product name). */

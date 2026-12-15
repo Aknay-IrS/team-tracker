@@ -429,6 +429,13 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           ],
         },
         {
+          title: "Desk buddy",
+          body: [
+            "A tiny character that walks along the bottom of the screen every so often, does a short gag and leaves. It never blocks clicks or typing, and it waits while a dialog is open or you are typing.",
+            "Under Desk buddy, pick a character, choose how often it appears, or set it to Off. The choice is saved on this device only, and if your device asks for reduced motion it starts Off.",
+          ],
+        },
+        {
           title: "Install the app",
           body: [
             "Team Tracker can sit on your phone's home screen or your computer's dock like any app, with no app store. It opens full-screen and can show notifications.",
@@ -530,6 +537,12 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           ],
           body: [
             "Any signed-in person can see the names and emails of everyone in the workspace (for assigning tasks), so for a company workspace choose Domain only or Invite only.",
+          ],
+        },
+        {
+          title: "Desk buddy",
+          body: [
+            "Allow desk buddy lets people show a small walking character in their own Settings; turn it off and it never appears for anyone. The change is recorded in the audit log.",
           ],
         },
       ],
