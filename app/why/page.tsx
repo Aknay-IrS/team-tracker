@@ -6,6 +6,8 @@ import {
   CheckIcon,
   DatabaseIcon,
   FeatherIcon,
+  GaugeIcon,
+  MessagesSquareIcon,
   ImportIcon,
   LockKeyholeIcon,
   MinusIcon,
@@ -52,6 +54,16 @@ const DIFFERENCES = [
     text: "Bring projects from other trackers or any spreadsheet. Preview first, re-run safely without duplicates, and undo an entire import in one click.",
   },
   {
+    icon: GaugeIcon,
+    title: "Estimates you can check",
+    text: "Give stories points and tasks an hour estimate, log time in one click from the board, and see estimate against actual for every epic, person and type, with burndown, burnup and velocity. No time-tracking add-on needed.",
+  },
+  {
+    icon: MessagesSquareIcon,
+    title: "Reminders where your team talks",
+    text: "Due-date reminders, daily digests and task updates in Slack, Microsoft Teams or Google Chat, plus email and phone notifications. Built in, not a plugin to buy.",
+  },
+  {
     icon: FeatherIcon,
     title: "Light and fast",
     text: "Small pages, no add-on maze, nothing to install or maintain. The features teams use every day, and not the hundreds they never touch.",
@@ -73,7 +85,10 @@ const ROWS: Row[] = [
   { label: "Single sign-on: Google, Microsoft, OpenID Connect or SAML", us: ["yes", "For existing, verified accounts"], ent: ["yes"], self: ["yes"] },
   { label: "Notifications and reminders in Slack, Teams or Google Chat", us: ["yes", "Built in"], ent: ["part", "Apps or add-ons"], self: ["part", "Plugins vary"] },
   { label: "Boards, sprints, goals, comments, files, time", us: ["yes"], ent: ["yes"], self: ["yes"] },
-  { label: "Epics and stories, story points, estimates vs time, burndowns", us: ["yes", "Built in"], ent: ["yes"], self: ["yes"] },
+  { label: "Epics, stories, story points, burndown and velocity", us: ["yes"], ent: ["yes"], self: ["yes"] },
+  { label: "Estimate vs time spent, by epic, person and type", us: ["yes", "Built in"], ent: ["part", "Often a paid add-on"], self: ["part", "Varies by setup"] },
+  { label: "Log time in one click from the board or list", us: ["yes"], ent: ["part", "Open the issue first"], self: ["part", "Open the item first"] },
+  { label: "Your own name, logo and colours", us: ["yes", "Admin page, used in emails and reports too"], ent: ["part", "Logo and colours only"], self: ["part", "Varies by setup"] },
 ];
 
 const ICON = { yes: CheckIcon, part: MinusIcon, no: XIcon } as const;
@@ -140,8 +155,8 @@ export default async function WhyPage() {
         </section>
 
         <section className="mx-auto max-w-6xl px-6 py-16">
-          <h2 className="text-2xl font-semibold tracking-tight">Six things that set it apart</h2>
-          <div className="mt-8 grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 lg:grid-cols-3">
+          <h2 className="text-2xl font-semibold tracking-tight">Eight things that set it apart</h2>
+          <div className="mt-8 grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 lg:grid-cols-4">
             {DIFFERENCES.map((d) => (
               <div key={d.title} className="bg-card p-6">
                 <span className="grid size-9 place-items-center rounded-lg border bg-background text-primary shadow-xs">
