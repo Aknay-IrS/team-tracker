@@ -34,6 +34,8 @@ export const taskTypeEnum = pgEnum("task_type", ["epic", "story", "task", "bug",
 export const burndownUnitEnum = pgEnum("burndown_unit", ["points", "hours"]);
 export const cycleStatusEnum = pgEnum("cycle_status", ["planned", "active", "completed"]);
 export const goalStatusEnum = pgEnum("goal_status", ["active", "done"]);
+export const retroKindEnum = pgEnum("retro_kind", ["went_well", "to_improve", "action"]);
+export const fieldKindEnum = pgEnum("field_kind", ["text", "number", "select", "date", "checkbox"]);
 export const releaseStatusEnum = pgEnum("release_status", ["planned", "in_progress", "released"]);
 
 /* ─── Identity ─────────────────────────────────────────────────────────────── */
@@ -125,6 +127,12 @@ export const projects = pgTable("projects", {
   targetDate: date("target_date"),
   /** What burndown charts count for this project. */
   burndownUnit: burndownUnitEnum("burndown_unit").notNull().default("points"),
+  /** Scrum: the long-term objective the product backlog serves (encrypted). */
+  productGoal: text("product_goal"),
+  /** Scrum: Definition of Done, one item per line (encrypted). */
+  definitionOfDone: text("definition_of_done"),
+  productOwnerId: uuid("product_owner_id").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
+  scrumMasterId: uuid("scrum_master_id").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -176,6 +184,8 @@ export const tasks = pgTable(
     customStatusId: uuid("custom_status_id").references(() => projectStatuses.id, { onDelete: "set null" }),
     /** Order within a board column. */
     position: doublePrecision("position").notNull().default(0),
+    /** Product backlog order (lower = higher up); null = not ranked yet (after ranked ones, oldest first). */
+    rank: doublePrecision("rank"),
     /** Task promoted from a checklist item. */
     parentId: uuid("parent_id").references((): AnyPgColumn => tasks.id, { onDelete: "set null" }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
@@ -326,6 +336,13 @@ export const cycles = pgTable(
     startDate: date("start_date").notNull(),
     endDate: date("end_date").notNull(),
     status: cycleStatusEnum("status").notNull().default("planned"),
+    /** Scrum: why this sprint is valuable (encrypted). */
+    goal: text("goal"),
+    /** Scrum: was the sprint goal met? Set at the sprint review. */
+    goalMet: boolean("goal_met"),
+    /** Sprint review notes (encrypted). */
+    reviewNotes: text("review_notes"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -729,3 +746,145 @@ export type PushSubscription = typeof pushSubscriptions.$inferSelect;
 export type ChatChannel = typeof chatChannels.$inferSelect;
 export type ApiToken = typeof apiTokens.$inferSelect;
 export type Webhook = typeof webhooks.$inferSelect;
+
+/* ─── Scrum ────────────────────────────────────────────────────────────────── */
+
+/** Who is available in a sprint: days off and focus hours per day. */
+export const sprintCapacity = pgTable(
+  "sprint_capacity",
+  {
+    cycleId: uuid("cycle_id")
+      .notNull()
+      .references(() => cycles.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    daysOff: integer("days_off").notNull().default(0),
+    hoursPerDay: doublePrecision("hours_per_day").notNull().default(6),
+  },
+  (t) => [primaryKey({ columns: [t.cycleId, t.userId] })],
+);
+
+/** Retrospective cards. Actions can become tasks. */
+export const retroItems = pgTable(
+  "retro_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cycleId: uuid("cycle_id")
+      .notNull()
+      .references(() => cycles.id, { onDelete: "cascade" }),
+    kind: retroKindEnum("kind").notNull(),
+    text: text("text").notNull(), // encrypted
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("retro_items_cycle_idx").on(t.cycleId)],
+);
+
+export const retroVotes = pgTable(
+  "retro_votes",
+  {
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => retroItems.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.userId] })],
+);
+
+/** Definition of Done ticks on a task; `itemKey` is a hash of the item's text. */
+export const taskDodChecks = pgTable(
+  "task_dod_checks",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    itemKey: text("item_key").notNull(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.itemKey] })],
+);
+
+/** Planning poker: one open round per task. */
+export const pokerRounds = pgTable("poker_rounds", {
+  taskId: uuid("task_id")
+    .primaryKey()
+    .references(() => tasks.id, { onDelete: "cascade" }),
+  round: integer("round").notNull().default(1),
+  revealed: boolean("revealed").notNull().default(false),
+  startedById: uuid("started_by_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const pokerVotes = pgTable(
+  "poker_votes",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    round: integer("round").notNull(),
+    /** A point value, "?" or "coffee". */
+    value: text("value").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.userId, t.round] })],
+);
+
+/* ─── Custom fields and workflow ───────────────────────────────────────────── */
+
+export const projectFields = pgTable(
+  "project_fields",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(), // encrypted
+    kind: fieldKindEnum("kind").notNull(),
+    /** Select options as an encrypted JSON array of strings. */
+    options: text("options"),
+    /** Must be filled before the task can be marked done. */
+    requiredForDone: boolean("required_for_done").notNull().default(false),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("project_fields_project_idx").on(t.projectId)],
+);
+
+export const taskFieldValues = pgTable(
+  "task_field_values",
+  {
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    fieldId: uuid("field_id")
+      .notNull()
+      .references(() => projectFields.id, { onDelete: "cascade" }),
+    value: text("value").notNull(), // encrypted
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.fieldId] }), index("task_field_values_field_idx").on(t.fieldId)],
+);
+
+/** Allowed status moves per project. No rows for a project = any move is allowed. */
+export const projectTransitions = pgTable(
+  "project_transitions",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    fromStatus: taskStatusEnum("from_status").notNull(),
+    toStatus: taskStatusEnum("to_status").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.fromStatus, t.toStatus] })],
+);
+
+export type RetroKind = (typeof retroKindEnum.enumValues)[number];
+export type FieldKind = (typeof fieldKindEnum.enumValues)[number];

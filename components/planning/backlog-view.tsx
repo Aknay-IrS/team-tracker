@@ -35,12 +35,37 @@ import { LOZENGE } from "@/components/tasks/badges";
 import { completeCycle, deleteCycle, startCycle } from "@/app/actions/cycles";
 import type { BacklogData, CycleStats, CycleView, PlanTask } from "@/lib/planning";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
+import { FlagIcon, GaugeIcon, PresentationIcon, Settings2Icon } from "lucide-react";
+import { RankedBacklog } from "./ranked-backlog";
+import { ScrumSettingsDialog, type ScrumSettingsView } from "./scrum-settings-dialog";
+import { SprintPlanningDialog } from "./sprint-planning-dialog";
 import { BurndownChart } from "./burndown-chart";
 import { CycleDialog } from "./cycle-dialog";
 import { PlanTaskRow, QuickAdd, type MoveTarget } from "./plan-task-row";
 import { ProgressBar, dayRange, diffDays, plural, pts } from "./shared";
 
-export function BacklogView({ projectId, canManage, data }: { projectId: string; canManage: boolean; data: BacklogData }) {
+export type BacklogScrum = {
+  settings: ScrumSettingsView;
+  members: { id: string; name: string }[];
+  canEditSettings: boolean;
+  canRank: boolean;
+  productOwnerName: string | null;
+  scrumMasterName: string | null;
+};
+
+export function BacklogView({
+  projectId,
+  canManage,
+  data,
+  scrum,
+}: {
+  projectId: string;
+  /** Can plan, start and complete sprints (owner, admin, Product Owner, Scrum Master). */
+  canManage: boolean;
+  data: BacklogData;
+  scrum: BacklogScrum;
+}) {
   const { active, planned, completed, backlog, today } = data;
   const targets: MoveTarget[] = [
     ...(active ? [{ id: active.id, name: active.name, hint: "Active" }] : []),
@@ -55,17 +80,38 @@ export function BacklogView({ projectId, canManage, data }: { projectId: string;
         <div className="space-y-0.5">
           <h2 className="text-base font-semibold tracking-tight">Sprints and backlog</h2>
           <p className="text-xs text-muted-foreground">
-            Plan one- or two-week cycles. Points: S = 1, M = 2, L = 3. Unfinished work rolls over when a cycle ends.
+            Sprints run 1–4 weeks. Unfinished work rolls over when a sprint ends.
+            {scrum.productOwnerName && <> Product Owner: <span className="font-medium text-foreground">{scrum.productOwnerName}</span>.</>}
+            {scrum.scrumMasterName && <> Scrum Master: <span className="font-medium text-foreground">{scrum.scrumMasterName}</span>.</>}
           </p>
         </div>
-        {canManage && (
-          <CycleDialog {...dialogProps}>
-            <Button size="sm" variant="outline">
-              <PlusIcon /> New sprint
-            </Button>
-          </CycleDialog>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {scrum.canEditSettings && (
+            <ScrumSettingsDialog projectId={projectId} settings={scrum.settings} members={scrum.members}>
+              <Button size="sm" variant="ghost">
+                <Settings2Icon /> Scrum settings
+              </Button>
+            </ScrumSettingsDialog>
+          )}
+          {canManage && (
+            <CycleDialog {...dialogProps}>
+              <Button size="sm" variant="outline">
+                <PlusIcon /> New sprint
+              </Button>
+            </CycleDialog>
+          )}
+        </div>
       </div>
+
+      {scrum.settings.productGoal && (
+        <div className="flex items-start gap-2.5 rounded-lg border border-primary/20 bg-primary/[0.04] px-4 py-3">
+          <FlagIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold tracking-wide text-primary uppercase">Product Goal</p>
+            <p className="text-sm whitespace-pre-wrap">{scrum.settings.productGoal}</p>
+          </div>
+        </div>
+      )}
 
       {active ? (
         <ActiveCycle cycle={active} data={data} canManage={canManage} projectId={projectId} targets={targets} next={planned[0]} />
@@ -105,8 +151,18 @@ export function BacklogView({ projectId, canManage, data }: { projectId: string;
             Backlog
           </h3>
           <StatsLine stats={data.backlogStats} compact />
+          <span className="ml-auto text-[11px] text-muted-foreground">
+            {scrum.canRank ? "Highest priority first. Drag to reorder." : "Highest priority first."}
+          </span>
         </header>
-        <TaskList tasks={backlog} targets={targets} empty="Nothing waiting. New one-off tasks land here." />
+        <RankedBacklog
+          key={backlog.map((t) => t.id).join(",")}
+          projectId={projectId}
+          tasks={backlog}
+          targets={targets}
+          canRank={scrum.canRank}
+          empty="Nothing waiting. New one-off tasks land here."
+        />
         <div className="border-t">
           <QuickAdd projectId={projectId} cycleId={null} label="the backlog" />
         </div>
@@ -123,7 +179,9 @@ export function BacklogView({ projectId, canManage, data }: { projectId: string;
             {completed.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
                 <CheckCircle2Icon className="size-4 text-success" aria-hidden />
-                <span className="font-medium">{c.name}</span>
+                <Link href={`/projects/${projectId}/sprints/${c.id}`} className="font-medium hover:text-primary hover:underline">
+                  {c.name}
+                </Link>
                 <span className="text-xs text-muted-foreground tabular-nums">{dayRange(c.startDate, c.endDate, today)}</span>
                 <span className="ml-auto text-xs text-muted-foreground tabular-nums">
                   {pts(c.stats.donePoints)} · {plural(c.stats.doneCount, "task")} done
@@ -213,8 +271,12 @@ function ActiveCycle({
           <span className={cn(LOZENGE, "bg-primary/10 text-primary")}>Active</span>
           <span className="text-xs text-muted-foreground tabular-nums">{dayRange(cycle.startDate, cycle.endDate, data.today)}</span>
           <span className={cn("text-xs font-medium", left.tone)}>{left.text}</span>
-          {canManage && <CompleteButton cycle={cycle} next={next} />}
+          <span className="ml-auto flex flex-wrap gap-1.5">
+            <SprintLinks cycle={cycle} projectId={projectId} canManage={canManage} />
+            {canManage && <CompleteButton cycle={cycle} next={next} />}
+          </span>
         </div>
+        {cycle.goal && <SprintGoalLine goal={cycle.goal} />}
         <div className="space-y-2">
           <StatsLine stats={s} />
           <ProgressBar value={s.donePoints} max={s.points} label={`${cycle.name} points done`} />
@@ -262,7 +324,7 @@ function CompleteButton({ cycle, next }: { cycle: CycleView; next?: CycleView })
 
   return (
     <>
-      <Button size="sm" variant="outline" className="ml-auto h-7" onClick={() => setOpen(true)}>
+      <Button size="sm" variant="outline" className="h-7" onClick={() => setOpen(true)}>
         <CheckCircle2Icon /> Complete sprint
       </Button>
       <AlertDialog open={open} onOpenChange={setOpen}>
@@ -383,6 +445,9 @@ function PlannedCycle({
           <span className="text-xs text-muted-foreground tabular-nums">{dayRange(cycle.startDate, cycle.endDate, today)}</span>
           <StatsLine stats={cycle.stats} compact />
         </button>
+        <span className="hidden sm:flex">
+          <SprintLinks cycle={cycle} projectId={projectId} canManage={canManage} />
+        </span>
         {canManage && (
           <>
             <span className="hidden sm:block">
@@ -439,12 +504,49 @@ function PlannedCycle({
           </>
         )}
       </header>
+      {cycle.goal && (
+        <div className={cn("px-4 pb-2", open && "border-b pt-2")}>
+          <SprintGoalLine goal={cycle.goal} />
+        </div>
+      )}
       <div id={bodyId} hidden={!open}>
+        <div className="flex gap-1.5 border-b px-3 py-1.5 sm:hidden">
+          <SprintLinks cycle={cycle} projectId={projectId} canManage={canManage} />
+        </div>
         <TaskList tasks={cycle.tasks} targets={targets} empty="No tasks yet. Move tasks here from the backlog or add one below." />
         <div className="border-t">
           <QuickAdd projectId={projectId} cycleId={cycle.id} label={cycle.name} />
         </div>
       </div>
     </section>
+  );
+}
+
+function SprintGoalLine({ goal }: { goal: string }) {
+  return (
+    <p className="flex items-start gap-1.5 text-sm">
+      <FlagIcon className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
+      <span>
+        <span className="font-medium">Sprint goal:</span> <span className="text-muted-foreground">{goal}</span>
+      </span>
+    </p>
+  );
+}
+
+/** "Plan" (capacity and velocity) and the sprint page (report, review, retrospective). */
+function SprintLinks({ cycle, projectId, canManage }: { cycle: CycleView; projectId: string; canManage: boolean }) {
+  const [planning, setPlanning] = useState(false);
+  return (
+    <>
+      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setPlanning(true)}>
+        <GaugeIcon /> Plan
+      </Button>
+      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" asChild>
+        <Link href={`/projects/${projectId}/sprints/${cycle.id}`}>
+          <PresentationIcon /> {cycle.status === "planned" ? "Sprint page" : "Review & retro"}
+        </Link>
+      </Button>
+      {planning && <SprintPlanningDialog cycleId={cycle.id} name={cycle.name} canEdit={canManage} open onOpenChange={setPlanning} />}
+    </>
   );
 }

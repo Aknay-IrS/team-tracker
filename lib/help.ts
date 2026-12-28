@@ -193,6 +193,26 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           ],
         },
         {
+          title: "Scrum",
+          points: [
+            "Scrum settings (on Backlog & sprints, for the owner or an admin) sets the Product Owner, the Scrum Master, the Product Goal and the Definition of Done.",
+            "The backlog is in priority order. The Product Owner (or the owner or an admin) drags rows by the handle to reorder them, or focuses the handle and uses the arrow keys.",
+            "Sprints run 1–4 weeks and can have a sprint goal. The Product Owner and Scrum Master can plan, start and complete sprints, as well as the owner and admins.",
+            "Plan on a sprint shows the team's recent velocity, each person's days off and focus hours, and warns when the sprint holds more than the team usually finishes.",
+            "Review & retro opens the sprint page: a sprint report (committed, added after the start, completed, not completed), the burndown, the sprint review (was the goal met, notes, what to demo) and the retrospective.",
+            "In the retrospective everyone adds cards to Went well, To improve and Actions, and votes. Make task turns an action into a task in the next planned sprint.",
+            "The Definition of Done shows as a checklist in each story, task and bug. You're warned if something is marked done with items unticked.",
+            "Estimate together (in a task's panel) runs planning poker: everyone picks a card in secret, Show votes reveals them, then accept the suggested points or vote again.",
+          ],
+        },
+        {
+          title: "Fields and workflow",
+          points: [
+            "Fields & workflow (project header, for the owner or an admin) adds custom fields to the project's tasks: text, number, pick-list, date or yes/no. A field can be needed before a task is marked Done.",
+            "The Workflow tab can limit status moves, for example so a task must go through In progress before Done. Moves that aren't allowed are refused on the board, in the panel and through the API.",
+          ],
+        },
+        {
           title: "Releases",
           points: [
             "A release is a version you ship, like v1.4. The owner or an admin creates one with New release and can give it a start and a release date.",
@@ -362,6 +382,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           points: [
             "Pick a sprint to see its burndown (work left each day) and burnup (work done against total scope), in story points or hours.",
             "Velocity shows the points committed and done in each of the last 8 completed sprints, with hours logged.",
+            "Flow and forecast shows a cumulative flow chart (how many items were in each status each day for the last 30 days) and how many sprints the open work needs at the team's recent velocity.",
             "Tables compare estimates with time logged for each epic and story (including everything under them), each person and each type. Amber means more than 10% over the estimate.",
             "Took longer than estimated lists the tasks furthest over their estimate.",
             "Remaining is a task's estimate minus time logged, unless someone set it by hand in the task panel. Done tasks have nothing left.",

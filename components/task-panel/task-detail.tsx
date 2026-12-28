@@ -18,6 +18,9 @@ import type { TaskStatus } from "@/lib/db/schema";
 import { cn } from "@/lib/utils";
 import { WatchButton } from "./watch-button";
 import { PlanningSection } from "./sections/planning";
+import { DodSection } from "./sections/dod";
+import { FieldsSection } from "./sections/fields";
+import { PokerSection } from "./sections/poker";
 import { EffortSection } from "./sections/effort";
 import { ChecklistSection } from "./sections/checklist";
 import { LabelsSection } from "./sections/labels";
@@ -242,7 +245,10 @@ export function TaskDetail({
       </header>
 
       <EffortSection {...section} />
+      <PokerSection {...section} />
+      <FieldsSection {...section} />
       <PlanningSection {...section} />
+      <DodSection {...section} />
       <ChecklistSection {...section} />
       <LabelsSection {...section} />
       <DependenciesSection {...section} />

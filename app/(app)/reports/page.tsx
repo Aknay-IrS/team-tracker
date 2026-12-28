@@ -9,6 +9,8 @@ import { ReportControls } from "@/components/reports/report-controls";
 import { WeeklyReportView } from "@/components/reports/weekly-report";
 import { EffortReportView } from "@/components/reports/effort-report";
 import { buildEffortReport } from "@/lib/effort-report";
+import { loadProjectFlow } from "@/lib/scrum";
+import { FlowAndForecast } from "@/components/reports/flow-forecast";
 import { requireUser } from "@/lib/auth";
 import { listProjects } from "@/lib/data";
 import { buildWeeklyReport, isDayKey, mondayOf, rangeLabel, weeklyReportText } from "@/lib/reports";
@@ -70,10 +72,17 @@ async function Content({ searchParams }: { searchParams: PageProps<"/reports">["
       unit: unit === "hours" || unit === "points" ? unit : null,
     });
     if (!effort) return <EmptyState icon={FileBarChartIcon} title="Report unavailable" description="You don't have access to this project." />;
+    const flow = await loadProjectFlow(user, project.id);
     return (
       <div className="space-y-6">
         {tabs}
         <EffortReportView report={effort} projects={options} />
+        <section aria-labelledby="flow-h" className="space-y-3">
+          <h2 id="flow-h" className="text-base font-semibold tracking-tight">
+            Flow and forecast
+          </h2>
+          <FlowAndForecast data={flow} today={dayKey(new Date(), user.timezone)} />
+        </section>
       </div>
     );
   }

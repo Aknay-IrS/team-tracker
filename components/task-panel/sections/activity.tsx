@@ -198,6 +198,14 @@ function describe(item: ActivityItem, names: Record<string, string>): Line {
         text: name ? <>moved this to sprint <B>{name}</B></> : cleared ? "moved this to the backlog" : "changed the sprint",
       };
     }
+    case "field": {
+      const field = pick(d, "field");
+      const to = pick(d, "to");
+      return {
+        icon: PencilIcon,
+        text: field ? (to ? <>set <B>{field}</B> to <B>{to === "true" ? "yes" : to}</B></> : <>changed <B>{field}</B></>) : "changed a field",
+      };
+    }
     case "release": {
       const name = pick(d, "toName");
       return {

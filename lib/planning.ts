@@ -42,6 +42,7 @@ export type PlanTask = {
   goalId: string | null;
   releaseId: string | null;
   parentId: string | null;
+  rank: number | null;
   cadence: TaskView["cadence"];
 };
 
@@ -61,8 +62,9 @@ export type CycleView = {
   endDate: string;
   status: CycleStatus;
   completedAt: Date | null;
-  /** 1 or 2 (derived from the dates; other lengths round to the nearest). */
-  weeks: 1 | 2;
+  /** 1–4 (derived from the dates, rounded to the nearest week). */
+  weeks: 1 | 2 | 3 | 4;
+  goal: string | null;
   tasks: PlanTask[];
   stats: CycleStats;
 };
@@ -142,7 +144,7 @@ export function cycleStats(tasks: Pick<PlanTask, "size" | "points" | "status">[]
   return { taskCount: tasks.length, doneCount, points, donePoints, unsized };
 }
 
-export const cycleEnd = (start: string, weeks: 1 | 2) => addDays(start, weeks * 7 - 1);
+export const cycleEnd = (start: string, weeks: 1 | 2 | 3 | 4) => addDays(start, weeks * 7 - 1);
 export const daysBetween = (a: string, b: string) => Math.round((parseDay(b).getTime() - parseDay(a).getTime()) / 86_400_000);
 
 /** The Monday after `today` (a week ahead if today is Monday). */
@@ -176,6 +178,7 @@ export function toPlanTask(t: TaskView): PlanTask {
     goalId: t.goalId,
     releaseId: t.releaseId,
     parentId: t.parentId,
+    rank: t.rank,
     cadence: t.cadence,
   };
 }
@@ -183,6 +186,14 @@ export function toPlanTask(t: TaskView): PlanTask {
 const STATUS_ORDER: Record<TaskStatus, number> = { in_progress: 0, blocked: 1, todo: 2, done: 3 };
 export const byStatusThenNumber = (a: PlanTask & { number?: number }, b: PlanTask & { number?: number }) =>
   STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.key.localeCompare(b.key, undefined, { numeric: true });
+
+/** Product backlog order: ranked first (lowest rank on top), then unranked by task number. */
+export function byRank(a: { rank: number | null; key: string }, b: { rank: number | null; key: string }) {
+  if (a.rank !== null && b.rank !== null && a.rank !== b.rank) return a.rank - b.rank;
+  if (a.rank !== null && b.rank === null) return -1;
+  if (a.rank === null && b.rank !== null) return 1;
+  return a.key.localeCompare(b.key, undefined, { numeric: true });
+}
 
 /* ─── Time zones (date-only cycles, per-user "today") ─────────────────────── */
 
@@ -421,7 +432,8 @@ export async function loadBacklog(user: CurrentUser, projectId: string): Promise
       endDate: c.endDate,
       status: c.status,
       completedAt: c.completedAt,
-      weeks: len > 10 ? 2 : 1,
+      weeks: Math.min(4, Math.max(1, Math.round(len / 7))) as 1 | 2 | 3 | 4,
+      goal: c.goal ? safeDecrypt(c.goal, `cycle:${c.id}:goal`) : null,
       tasks,
       stats: cycleStats(tasks),
     };
@@ -438,7 +450,7 @@ export async function loadBacklog(user: CurrentUser, projectId: string): Promise
   const backlog = oneOff
     .filter((t) => t.status !== "done" && (!t.cycleId || status.get(t.cycleId) === "completed" || !status.has(t.cycleId)))
     .map(toPlanTask)
-    .sort(byStatusThenNumber);
+    .sort(byRank);
 
   const taken = cycles.map((c) => ({
     id: c.id,
@@ -523,12 +535,18 @@ async function nextPlanned(projectId: string, exceptId?: string) {
 /**
  * Starts a planned cycle if no other cycle in the project is active (one atomic
  * UPDATE, so two clicks or a click racing the cron can't make two active cycles).
- * Starting early moves the start date to `today`.
+ * Starting early moves the sprint to start `today`, keeping its length.
  */
 export async function startCycleCore(cycleId: string, today: string): Promise<boolean> {
   const rows = await db
     .update(schema.cycles)
-    .set({ status: "active", startDate: sql`least(${schema.cycles.startDate}, ${today}::date)` })
+    .set({
+      status: "active",
+      startedAt: new Date(),
+      startDate: sql`least(${schema.cycles.startDate}, ${today}::date)`,
+      // Starting early keeps the sprint's length: the end moves back by the same number of days.
+      endDate: sql`${schema.cycles.endDate} - greatest(0, ${schema.cycles.startDate} - ${today}::date)`,
+    })
     .where(
       and(
         eq(schema.cycles.id, cycleId),

@@ -6,6 +6,7 @@ import { Loader2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -35,7 +36,7 @@ export function CycleDialog({
 }: {
   projectId: string;
   /** Editing a planned cycle; omitted to create one. */
-  cycle?: { id: string; name: string; startDate: string; weeks: 1 | 2 };
+  cycle?: { id: string; name: string; startDate: string; weeks: 1 | 2 | 3 | 4; goal?: string | null };
   defaultStart: string;
   nextName: string;
   taken: Taken[];
@@ -54,7 +55,8 @@ export function CycleDialog({
   const initial = () => ({
     name: cycle?.name ?? nextName,
     startDate: cycle?.startDate ?? defaultStart,
-    weeks: cycle?.weeks ?? (2 as 1 | 2),
+    weeks: cycle?.weeks ?? (2 as 1 | 2 | 3 | 4),
+    goal: cycle?.goal ?? "",
   });
   const [form, setForm] = useState(initial);
 
@@ -72,6 +74,7 @@ export function CycleDialog({
         name: form.name.trim() || undefined,
         startDate: form.startDate,
         weeks: form.weeks,
+        goal: form.goal,
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -113,8 +116,8 @@ export function CycleDialog({
             </div>
             <div className="space-y-2">
               <Label id="cy-len">Length</Label>
-              <div role="radiogroup" aria-labelledby="cy-len" className="grid grid-cols-2 gap-2">
-                {([1, 2] as const).map((w) => (
+              <div role="radiogroup" aria-labelledby="cy-len" className="grid grid-cols-4 gap-2">
+                {([1, 2, 3, 4] as const).map((w) => (
                   <button
                     key={w}
                     type="button"
@@ -130,6 +133,19 @@ export function CycleDialog({
                   </button>
                 ))}
               </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="cy-goal">
+                Sprint goal <span className="font-normal text-muted-foreground">(optional)</span>
+              </Label>
+              <Textarea
+                id="cy-goal"
+                value={form.goal}
+                onChange={(e) => setForm((f) => ({ ...f, goal: e.target.value }))}
+                placeholder="Why this sprint matters, e.g. Customers can pay with UPI"
+                maxLength={500}
+                rows={2}
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="cy-start">Start date</Label>

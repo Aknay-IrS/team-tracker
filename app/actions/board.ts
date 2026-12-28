@@ -1,5 +1,6 @@
 "use server";
 
+import { checkStatusChange } from "@/lib/workflow";
 import { revalidatePath } from "next/cache";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -266,6 +267,9 @@ export async function moveTask(taskId: string, input: MoveInput): Promise<Action
       }
     }
   }
+
+  const blocked = await checkStatusChange(task, task.status, status);
+  if (blocked) return fail(blocked);
 
   const now = new Date();
   await db

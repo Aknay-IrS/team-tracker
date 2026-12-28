@@ -1,5 +1,6 @@
 "use server";
 
+import { allowedForBulk, checkStatusChange } from "@/lib/workflow";
 import { MAX_ESTIMATE_MINUTES, parseEstimate } from "@/lib/effort";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -112,6 +113,10 @@ export async function saveTask(input: TaskInput): Promise<ActionResult> {
     if (!(await canAccessTask(user, t.id))) return fail("Task not found.");
     const [prev] = await db.select().from(schema.tasks).where(eq(schema.tasks.id, t.id));
     if (!prev) return fail("Task not found.");
+    if (prev.projectId === values.projectId) {
+      const blocked = await checkStatusChange(prev, prev.status, status);
+      if (blocked) return fail(blocked);
+    }
     // Moving to another project (or to/from personal) takes a number in the new sequence.
     const moved = prev.projectId !== values.projectId;
     const number = moved ? await allocateTaskNumber(values.projectId) : prev.number;
@@ -186,7 +191,14 @@ export async function setTaskStatus(id: string, status: "todo" | "in_progress" |
   const user = await requireUser();
   if (!z.enum(["todo", "in_progress", "blocked", "done"]).safeParse(status).success) return fail("Invalid status.");
   if (!(await canAccessTask(user, id))) return fail("Task not found.");
-  const [prev] = await db.select({ status: schema.tasks.status }).from(schema.tasks).where(eq(schema.tasks.id, id));
+  const [prev] = await db
+    .select({ id: schema.tasks.id, status: schema.tasks.status, projectId: schema.tasks.projectId, cadence: schema.tasks.cadence })
+    .from(schema.tasks)
+    .where(eq(schema.tasks.id, id));
+  if (prev) {
+    const blocked = await checkStatusChange(prev, prev.status, status);
+    if (blocked) return fail(blocked);
+  }
   await db
     .update(schema.tasks)
     .set({ status, completedAt: status === "done" ? new Date() : null, updatedAt: new Date() })
@@ -261,7 +273,8 @@ export async function bulkSetStatus(ids: string[], status: "todo" | "in_progress
   const list = z.array(z.string().uuid()).max(500).safeParse(ids);
   if (!list.success) return fail("Invalid selection.");
   if (!z.enum(["todo", "in_progress", "blocked", "done"]).safeParse(status).success) return fail("Invalid status.");
-  for (const id of list.data) {
+  const { allowed } = await allowedForBulk(list.data, status);
+  for (const id of allowed) {
     if (await canAccessTask(user, id)) {
       const [prev] = await db
         .select({ status: schema.tasks.status, cadence: schema.tasks.cadence })

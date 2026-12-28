@@ -774,3 +774,19 @@ their own PostgreSQL. Guides: `docs/self-hosting.md` (Docker) and
 - **Bugs** (project tab): open, high/urgent, fixed in 30 days and fixed in total, filtered by open/fixed and by release.
 - **Sprints**: the UI calls cycles "sprints". Code, database, API and webhook field names still say `cycle`.
 - API: tasks include `release_id`; webhook `task.updated` reports `release` changes. Exports have a Release column.
+
+## Scrum
+
+- **Roles** (Backlog & sprints → Scrum settings, owner or admin): Product Owner and Scrum Master per project (`projects.product_owner_id`, `scrum_master_id`). The Product Owner can order the backlog; both can plan, start and complete sprints, as can the owner and admins.
+- **Product Goal** and **Definition of Done** per project (encrypted). The DoD shows as a checklist on each story, task and bug (`task_dod_checks`); marking a task done with unticked items shows a warning, it doesn't block.
+- **Ranked product backlog** (`tasks.rank`, lower first; unranked after ranked, by number). Drag by the handle, or focus it and use ↑ ↓ Home End.
+- **Sprints** of 1–4 weeks with a **sprint goal**. Starting a sprint early moves its start to today and keeps its length. `cycles.started_at` records the real start.
+- **Sprint planning** ("Plan"): working days, each member's days off and focus hours (`sprint_capacity`), average velocity of the last 3 completed sprints, a suggestion scaled by availability, and warnings when the sprint holds more points or hours than that.
+- **Sprint page** (`/projects/:id/sprints/:sprintId`): sprint report rebuilt from activity (committed at start, added after start, removed, completed, not completed), burndown, **sprint review** (goal met yes/no, notes, items to demo) and **retrospective** (Went well, To improve, Actions; votes; an action can become a task in the next planned sprint).
+- **Planning poker** in the task panel ("Estimate together"): one open round per task, secret votes from the deck 0–100, ?, coffee; reveal, then accept the card nearest the average (sets story points) or vote again. The panel refreshes every 4 s while a round is open.
+- **Reports → Effort and burndown → Flow and forecast**: cumulative flow for the last 30 days (from status activity) and a forecast of sprints left at the average velocity of the last 3 sprints.
+
+## Custom fields and workflow
+
+- Per project (Fields & workflow, owner or admin): up to 25 fields of type text, number, pick-list, date or yes/no (`project_fields`, values encrypted in `task_field_values`). A field can be "needed before Done".
+- Workflow rules (`project_transitions`): when set, only listed status moves are allowed. Every status must stay reachable and leavable. Enforced in the task form, status changes, bulk changes, board moves and the REST API (through the same save path). Field changes record `field` activity (webhook field `custom_field`).

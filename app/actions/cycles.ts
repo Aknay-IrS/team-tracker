@@ -8,7 +8,8 @@ import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { requireUser, type CurrentUser } from "@/lib/auth";
 import { encrypt } from "@/lib/crypto";
-import { canAccessProject, canAccessTask, canManageProject } from "@/lib/data";
+import { canAccessProject, canAccessTask } from "@/lib/data";
+import { canRunSprints as canManageProject } from "@/lib/scrum";
 import { recordActivity } from "@/lib/activity";
 import { currentPeriods } from "@/lib/periods";
 import {
@@ -34,7 +35,8 @@ const CycleInput = z.object({
   projectId: id,
   name: z.string().trim().max(120).optional(),
   startDate: day,
-  weeks: z.union([z.literal(1), z.literal(2)]),
+  weeks: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  goal: z.string().trim().max(500, "Keep the sprint goal under 500 characters.").optional(),
 });
 export type CycleInput = z.input<typeof CycleInput>;
 
@@ -59,7 +61,7 @@ export async function saveCycle(input: CycleInput): Promise<ActionResult> {
   const parsed = CycleInput.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0].message);
   const c = parsed.data;
-  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner or an admin can plan sprints.");
+  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner, an admin, the Product Owner or the Scrum Master can plan sprints.");
   const endDate = cycleEnd(c.startDate, c.weeks);
 
   if (c.id) {
@@ -72,6 +74,7 @@ export async function saveCycle(input: CycleInput): Promise<ActionResult> {
       .update(schema.cycles)
       .set({
         ...(c.name ? { name: encrypt(c.name, planCtx.cycleName(c.id)) } : {}),
+        ...(c.goal !== undefined ? { goal: c.goal ? encrypt(c.goal, `cycle:${c.id}:goal`) : null } : {}),
         startDate: c.startDate,
         endDate,
       })
@@ -93,6 +96,7 @@ export async function saveCycle(input: CycleInput): Promise<ActionResult> {
     startDate: c.startDate,
     endDate,
     status: "planned",
+    goal: c.goal ? encrypt(c.goal, `cycle:${newId}:goal`) : null,
   });
   changed();
   return { ok: true, id: newId };
@@ -103,7 +107,7 @@ export async function deleteCycle(cycleId: string): Promise<ActionResult> {
   const user = await requireUser();
   const c = await loadCycle(cycleId);
   if (!c || !(await canAccessProject(user, c.projectId))) return fail("Sprint not found.");
-  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner or an admin can delete sprints.");
+  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner, an admin, the Product Owner or the Scrum Master can delete sprints.");
   if (c.status !== "planned") return fail("Only planned sprints can be deleted.");
   const name = (await cycleName(c.id)) ?? "";
   const tasks = await db.select({ id: schema.tasks.id }).from(schema.tasks).where(eq(schema.tasks.cycleId, c.id));
@@ -119,7 +123,7 @@ export async function startCycle(cycleId: string): Promise<ActionResult> {
   const user = await requireUser();
   const c = await loadCycle(cycleId);
   if (!c || !(await canAccessProject(user, c.projectId))) return fail("Sprint not found.");
-  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner or an admin can start sprints.");
+  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner, an admin, the Product Owner or the Scrum Master can start sprints.");
   if (c.status !== "planned") return fail("This sprint has already started.");
   const { today } = currentPeriods(user.timezone);
   if (!(await startCycleCore(c.id, today))) return fail("Complete the active sprint before starting another.");
@@ -131,7 +135,7 @@ export async function completeCycle(cycleId: string): Promise<({ ok: true } & Co
   const user = await requireUser();
   const c = await loadCycle(cycleId);
   if (!c || !(await canAccessProject(user, c.projectId))) return fail("Sprint not found.");
-  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner or an admin can complete sprints.");
+  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner, an admin, the Product Owner or the Scrum Master can complete sprints.");
   const res = await completeCycleCore(c.id, user.id);
   if (!res) return fail("This sprint isn't active.");
   changed();

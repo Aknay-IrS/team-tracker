@@ -33,7 +33,18 @@ const QUICK_POINTS = [1, 2, 3, 5, 8] as const;
 export type MoveTarget = { id: string | null; name: string; hint?: string };
 
 /** One task in a cycle / the backlog: key, type, title (opens the panel), status, points, assignee, move menu. */
-export function PlanTaskRow({ task, targets }: { task: PlanTask; targets: MoveTarget[] }) {
+export function PlanTaskRow({
+  task,
+  targets,
+  handle,
+  rowProps,
+}: {
+  task: PlanTask;
+  targets: MoveTarget[];
+  /** Drag handle for ranking (product backlog). */
+  handle?: React.ReactNode;
+  rowProps?: React.LiHTMLAttributes<HTMLLIElement>;
+}) {
   const [pending, start] = useTransition();
   const [logOpen, setLogOpen] = useState(false);
   const { open } = useOpenTask();
@@ -51,11 +62,14 @@ export function PlanTaskRow({ task, targets }: { task: PlanTask; targets: MoveTa
 
   return (
     <li
+      {...rowProps}
       className={cn(
         "group flex min-h-11 items-center gap-2.5 px-3 py-1.5 transition-colors hover:bg-muted/50 sm:gap-3",
         pending && "opacity-60",
+        rowProps?.className,
       )}
     >
+      {handle}
       <span
         className={cn("size-2 shrink-0 rounded-full sm:hidden", STATUS_STYLE[task.status].dot)}
         role="img"

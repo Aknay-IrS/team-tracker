@@ -71,6 +71,8 @@ export type TaskView = {
   customStatusId: string | null;
   /** Order within a board column. */
   position: number;
+  /** Product backlog order; null = not ranked yet. */
+  rank: number | null;
   /** Set when the task was promoted from a checklist item. */
   parentId: string | null;
   labelIds: string[];
@@ -305,6 +307,7 @@ export async function listTasks(user: CurrentUser, f: TaskFilters = {}): Promise
       releaseId: t.releaseId,
       customStatusId: t.customStatusId,
       position: t.position,
+      rank: t.rank,
       parentId: t.parentId,
       labelIds: labelsByTask.get(t.id) ?? [],
       doneThisPeriod: history.at(-1)?.done ?? false,

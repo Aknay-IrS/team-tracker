@@ -9,7 +9,9 @@ import {
   PlusIcon,
   RepeatIcon,
   Settings2Icon,
+  WorkflowIcon,
 } from "lucide-react";
+import { WorkflowDialog } from "@/components/projects/workflow-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -134,6 +136,13 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
             </Link>
           </Button>
           <StatusesButton projectId={project.id} canManage={project.canManage} />
+          {project.canManage && (
+            <WorkflowDialog projectId={project.id}>
+              <Button variant="outline" size="sm">
+                <WorkflowIcon /> Fields &amp; workflow
+              </Button>
+            </WorkflowDialog>
+          )}
           {project.canManage && (
             <ProjectDialog members={members} project={project} currentUserId={user.id}>
               <Button variant="outline" size="sm">
