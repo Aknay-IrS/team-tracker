@@ -10,7 +10,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const isDev = process.env.NODE_ENV !== "production";
 const COOKIE = isDev ? "tt_session" : "__Host-tt_session";
-const PROTECTED = ["/dashboard", "/tasks", "/projects", "/export", "/settings", "/admin", "/inbox", "/standup", "/reports", "/t"];
+const PROTECTED = ["/dashboard", "/tasks", "/projects", "/export", "/settings", "/admin", "/inbox", "/standup", "/reports", "/t", "/guide"];
 
 function buildCsp(nonce: string) {
   return [

@@ -833,3 +833,17 @@ their own PostgreSQL. Guides: `docs/self-hosting.md` (Docker) and
 - Identical spreadsheet rows now each get their own identity (`CsvIndex.repeats`, index v3), so "Import anyway" brings in every copy, while re-importing the same file still skips rows imported before.
 - **Undo** removes the fields it created unless values were entered since, and the board columns it created unless tasks sit in them.
 
+
+## User guide (/guide)
+
+A page for everyone, linked in the sidebar under Account (User guide). Tabs (?tab=): Start here (animated
+board picture, role tiles, paths, all guides), Who can do what (plain-language roles: Everyone, Project
+member, Project owner, Product Owner, Scrum Master, Admin, plus a side-by-side table; text checked against
+canManageProject / canRunSprints / canRankBacklog / canCancelSprints), How to (step-by-step guides with
+Back/Next, ticked steps kept in localStorage, a button per step that opens the screen), Install & deploy
+(on-prem Docker, own cloud, backup/upgrade, a separate demo site; matches docs/self-hosting.md and
+docs/deploy-own-cloud.md), Workflows, What is… (glossary), Every screen (lib/help.ts, same text as the Help
+panel). Search covers all of it and opens the exact step. Admin-only guides and admin screens are hidden from
+members; Issue licences only shows to the licence issuer. Content: lib/guide.ts. Animations use
+tw-animate-css and tt-guide-* keyframes in globals.css, and stop under prefers-reduced-motion.
+Rule: anything the guide says must be true in the app; change the guide with the feature.

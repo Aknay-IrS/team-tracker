@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BellIcon,
+  BookOpenIcon,
   DownloadIcon,
   FileBarChartIcon,
   FolderKanbanIcon,
@@ -54,6 +55,7 @@ const NAV = {
   ],
   account: [
     { href: "/settings", label: "Settings", icon: Settings2Icon },
+    { href: "/guide", label: "User guide", icon: BookOpenIcon },
     { href: "/why", label: "Why Team Tracker", icon: SparklesIcon },
   ],
   admin: [

@@ -19,10 +19,22 @@ export type HelpPage = {
 
 const TIMEZONE_TIP = "Days or weeks rolling over at the wrong time? Set your time zone in Settings → Profile.";
 
-const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
+export type HelpArea = "Your work" | "Projects" | "Reports" | "Account" | "Admin" | "Signing in";
+
+type HelpEntry = {
+  match: (path: string) => boolean;
+  page: HelpPage;
+  /** Where the screen is, for the user guide; null for screens that need an id (a project, a task). */
+  href: string | null;
+  area: HelpArea;
+};
+
+const PAGES: HelpEntry[] = [
   /* ── App ─────────────────────────────────────────────────────────────── */
   {
     match: (p) => p === "/dashboard",
+    href: "/dashboard",
+    area: "Your work",
     page: {
       title: "Today",
       summary: "Your day at a glance: daily routines, this week's goals, and the one-off tasks assigned to you.",
@@ -70,6 +82,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/tasks",
+    href: "/tasks",
+    area: "Your work",
     page: {
       title: "Tasks",
       summary: "Every task you can see, one-off and recurring, across your projects and your personal tasks.",
@@ -127,6 +141,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/projects",
+    href: "/projects",
+    area: "Projects",
     page: {
       title: "Projects",
       summary: "Group related tasks, choose who can see them, and track progress toward a target date.",
@@ -157,6 +173,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => /^\/projects\/[^/]+$/.test(p),
+    href: null,
+    area: "Projects",
     page: {
       title: "Project",
       summary: "Everything in one project: a board of one-off tasks, its routines, and the full task list.",
@@ -307,6 +325,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => /^\/t\/[^/]+$/.test(p),
+    href: null,
+    area: "Your work",
     page: {
       title: "Task",
       summary: "One task with everything about it. Share this page's link with anyone who can see the task.",
@@ -339,6 +359,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/inbox",
+    href: "/inbox",
+    area: "Your work",
     page: {
       title: "Inbox",
       summary: "Everything that needs your attention: mentions, assignments, and updates on tasks you watch.",
@@ -371,6 +393,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/standup",
+    href: "/standup",
+    area: "Reports",
     page: {
       title: "Stand-up",
       summary: "Your team's stand-up, written automatically from what everyone actually did. No meeting needed.",
@@ -401,6 +425,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/reports",
+    href: "/reports",
+    area: "Reports",
     page: {
       title: "Reports",
       summary: "A weekly report for each project, ready to send to your manager or client, plus effort against estimates and burndown charts.",
@@ -437,6 +463,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/why",
+    href: "/why",
+    area: "Account",
     page: {
       title: "Why Team Tracker",
       summary: "How Team Tracker differs from large enterprise trackers and self-hosted suites. Anyone can open this page, signed in or not.",
@@ -458,6 +486,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/export",
+    href: "/export",
+    area: "Reports",
     page: {
       title: "Export",
       summary: "Download tasks and check-in history to share with your manager or clients, or to keep a record.",
@@ -492,6 +522,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/settings",
+    href: "/settings",
+    area: "Account",
     page: {
       title: "Settings",
       summary: "Your profile, how the app looks on this device, and how you sign in.",
@@ -569,6 +601,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/admin",
+    href: "/admin",
+    area: "Admin",
     page: {
       title: "Users",
       summary: "Add people, set their role, and handle account problems. Only admins see this page.",
@@ -606,6 +640,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/admin/settings",
+    href: "/admin/settings",
+    area: "Admin",
     page: {
       title: "Workspace",
       summary: "Workspace-wide settings that apply to everyone. Only admins see this page.",
@@ -632,6 +668,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/admin/branding",
+    href: "/admin/branding",
+    area: "Admin",
     page: {
       title: "Branding",
       summary: "Make Team Tracker look like your company's own tool: name, logo, colour and a few texts. Only admins see this page.",
@@ -670,6 +708,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/admin/chat",
+    href: "/admin/chat",
+    area: "Admin",
     page: {
       title: "Chat & reminders",
       summary: "Post task updates to team chat channels, send people personal chat messages, and set up daily reminders. Only admins see this page.",
@@ -734,6 +774,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/admin/integrations",
+    href: "/admin/integrations",
+    area: "Admin",
     page: {
       title: "Integrations",
       summary: "Keep your data in your own PostgreSQL database, send email through your own service, and let people sign in with Google, Microsoft, any OpenID Connect provider or SAML. Only admins see this page.",
@@ -804,6 +846,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/admin/api",
+    href: "/admin/api",
+    area: "Admin",
     page: {
       title: "API & webhooks",
       summary: "Connect your company's other tools: they can read and update Team Tracker through the API, and be told about changes through webhooks.",
@@ -842,6 +886,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/admin/import",
+    href: "/admin/import",
+    area: "Admin",
     page: {
       title: "Import",
       summary: "Bring tasks over from Jira, Tuleap, Trello, Asana, Monday or any spreadsheet. Only admins see this page.",
@@ -904,6 +950,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/admin/licence",
+    href: "/admin/licence",
+    area: "Admin",
     page: {
       title: "Licence & support",
       summary: "Your licence, this copy's version, updates and support. Only admins see this page.",
@@ -944,6 +992,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/admin/licence/issue",
+    href: "/admin/licence/issue",
+    area: "Admin",
     page: {
       title: "Issue licences",
       summary: "Create signed licence keys for clients. Only the product owner sees this page.",
@@ -968,6 +1018,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/admin/audit",
+    href: "/admin/audit",
+    area: "Admin",
     page: {
       title: "Audit log",
       summary: "A record of security-relevant activity, for spotting problems and answering \"who did what, when\".",
@@ -995,7 +1047,162 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
 
   /* ── Sign-in pages ───────────────────────────────────────────────────── */
   {
+    match: (p) => p === "/admin/groups",
+    href: "/admin/groups",
+    area: "Admin",
+    page: {
+      title: "Groups",
+      summary: "Groups of people you can put on projects, or use to show and hide menus and project sections.",
+      topics: [
+        {
+          title: "Making a group",
+          points: [
+            "New group: give it a name and add people. A person can be in several groups.",
+            "Put a group on a project from the project's Members tab: everyone in it becomes a member, and people added to the group later join too.",
+            "Removing someone from the group takes them off its projects, unless they were also added to the project by hand.",
+          ],
+        },
+        {
+          title: "Where groups are used",
+          points: [
+            "Admin → Menus: show a sidebar menu only to some groups, or hide it from them.",
+            "A project's Sections: show a section (Backlog, Releases, Bugs…) only to some groups.",
+            "Deleting a group takes its people off the projects they were on only through it.",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    match: (p) => p === "/admin/menus",
+    href: "/admin/menus",
+    area: "Admin",
+    page: {
+      title: "Menus",
+      summary: "Turn sidebar menus on or off for everyone, or show them only to some people or groups.",
+      topics: [
+        {
+          title: "Rules",
+          points: [
+            "Each menu (Inbox, Tasks, Projects, Agile, Stand-up, Reports, Export, Why) can be switched off for everyone.",
+            "Or show it only to chosen people and groups, or hide it from some of them.",
+            "Someone who can't see a menu can't open its page either: typing its address takes them to Today.",
+            "Admins always see every menu.",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    match: (p) => /^\/projects\/[^/]+\/releases\/[^/]+$/.test(p),
+    href: null,
+    area: "Projects",
+    page: {
+      title: "Release",
+      summary: "One release (a version you ship): plan its sprints, follow its progress and forecast, and work its taskboard.",
+      topics: [
+        {
+          title: "Planning",
+          points: [
+            "Left: the release backlog, the release's work not in a sprint yet. Right: its sprints.",
+            "New sprint makes a sprint inside this release. Drag items from the release backlog onto a sprint, or use an item's ••• menu → Move to.",
+            "Adding to a sprint that is already running asks first (Add anyway).",
+          ],
+        },
+        {
+          title: "Overview",
+          points: [
+            "Will it ship on time?: open points, the team's pace, the forecast finish day and the release date, with On track, At risk, Late or No forecast yet.",
+            "Burnup (work done each day against everything in the release) and burndown (work left each day), when the release has dates.",
+            "The release card: counts, items, Start work, Mark released and release notes.",
+          ],
+        },
+        {
+          title: "Taskboard",
+          points: [
+            "One row per item, its tasks as cards across the status columns. Drag cards to move them; workflow rules apply.",
+            "Add task adds a task under that row's item. Hide finished rows to focus on what's left.",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    match: (p) => /^\/projects\/[^/]+\/sprints\/[^/]+$/.test(p),
+    href: null,
+    area: "Projects",
+    page: {
+      title: "Sprint",
+      summary: "One sprint: its goal, progress, impediments and team load, its taskboard, and the review and retrospective.",
+      topics: [
+        {
+          title: "Overview",
+          points: [
+            "The sprint goal can be edited while the sprint is planned; it is fixed once the sprint starts.",
+            "Sprint report (committed, added after the start, completed, not completed), burndown and burnup.",
+            "Impediments: items marked Blocked or waiting on unfinished work, who has them and for how long.",
+            "Load vs capacity: estimated hours assigned to each person against the hours they have this sprint.",
+          ],
+        },
+        {
+          title: "Taskboard",
+          points: ["One row per item in the sprint, its tasks and sub-tasks as cards. Drag cards across columns; add a task to a row in place."],
+        },
+        {
+          title: "Review & retro",
+          points: [
+            "Review: was the goal met, notes, what to demo.",
+            "Retrospective: cards under Went well, To improve and Actions, with votes. Make task turns an action into a task in the next planned sprint.",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    match: (p) => p === "/reports/timeline",
+    href: "/reports/timeline",
+    area: "Reports",
+    page: {
+      title: "Timeline",
+      summary: "Every project you can see, with its releases and sprints, on one time line.",
+      topics: [
+        {
+          title: "Reading it",
+          points: [
+            "A project's bar runs from its start to its target date (or to today, if it has none). Releases sit below it; sprints are the small marks under the bar.",
+            "Each row shows its forecast: On track, At risk, Late, Done, No forecast yet or No date set.",
+            "A dashed red box shows how far past its date the work is forecast to run.",
+            "Hover a bar for its dates and forecast. Open Table below the chart for the same as a list.",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    match: (p) => p === "/guide",
+    href: "/guide",
+    area: "Account",
+    page: {
+      title: "User guide",
+      summary: "Step-by-step guides, workflows, what each term means, and what every screen does.",
+      topics: [
+        {
+          title: "Using the guide",
+          points: [
+            "How to: pick a guide and follow it step by step. Each step has a button that opens the right screen. Ticked steps are remembered on this device.",
+            "Workflows: how work moves, from backlog to release, and how a task moves from To do to Done.",
+            "What is: short explanations of the words the app uses.",
+            "Every screen: what each page does, the same text as its Help panel.",
+            "Search looks through all of it.",
+          ],
+        },
+      ],
+    },
+  },
+  {
     match: (p) => p === "/login",
+    href: "/login",
+    area: "Signing in",
     page: {
       title: "Signing in",
       summary: "Sign in with the email and password you used to create your account.",
@@ -1023,6 +1230,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/signup",
+    href: "/signup",
+    area: "Signing in",
     page: {
       title: "Creating an account",
       summary: "Create your account, then confirm your email with the 6-digit code we send you.",
@@ -1043,6 +1252,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/verify",
+    href: "/verify",
+    area: "Signing in",
     page: {
       title: "Confirming your email",
       summary: "Enter the 6-digit code from your email to finish setting up your account.",
@@ -1066,6 +1277,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/forgot-password" || p === "/reset-password",
+    href: "/forgot-password",
+    area: "Signing in",
     page: {
       title: "Resetting your password",
       summary: "We email you a 6-digit code; enter it with a new password.",
@@ -1085,6 +1298,8 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
   },
   {
     match: (p) => p === "/setup" || p === "/setup/done",
+    href: "/setup",
+    area: "Signing in",
     page: {
       title: "First-run setup",
       summary: "Shown once, on a brand-new install with no accounts yet. It creates the first admin.",
@@ -1112,6 +1327,11 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
     },
   },
 ];
+
+/** Every screen's help, for the user guide. */
+export function helpScreens(): { page: HelpPage; href: string | null; area: HelpArea }[] {
+  return PAGES.map(({ page, href, area }) => ({ page, href, area }));
+}
 
 export function helpFor(pathname: string): HelpPage | null {
   return PAGES.find((e) => e.match(pathname))?.page ?? null;

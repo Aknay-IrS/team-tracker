@@ -180,3 +180,46 @@
     mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
   }
 }
+
+/* ─── User guide illustrations ─────────────────────────────────────────────
+   The board card walks To do → Doing → Done (104 user units per column), then
+   gets its tick. Everything stops for people who ask for less motion. */
+@keyframes tt-guide-card {
+  0%, 12% { transform: translate(0, 0); }
+  28%, 42% { transform: translate(104px, -2px); }
+  58%, 88% { transform: translate(208px, 0); }
+  94% { transform: translate(208px, 0); opacity: 1; }
+  97% { transform: translate(208px, 0); opacity: 0; }
+  98% { transform: translate(0, 0); opacity: 0; }
+  100% { transform: translate(0, 0); opacity: 1; }
+}
+@keyframes tt-guide-hand {
+  0%, 6% { transform: translate(14px, 16px); opacity: 0; }
+  10%, 12% { transform: translate(0, 0); opacity: 1; }
+  28%, 42% { transform: translate(104px, -2px); opacity: 1; }
+  58% { transform: translate(208px, 0); opacity: 1; }
+  66%, 100% { transform: translate(222px, 18px); opacity: 0; }
+}
+@keyframes tt-guide-tick {
+  0%, 60% { stroke-dashoffset: 12; }
+  68%, 100% { stroke-dashoffset: 0; }
+}
+@keyframes tt-guide-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes tt-guide-twinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+.tt-guide-card { animation: tt-guide-card 6s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.tt-guide-hand { animation: tt-guide-hand 6s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.tt-guide-tick { stroke-dasharray: 12; animation: tt-guide-tick 6s ease-out infinite; }
+.tt-guide-float { animation: tt-guide-float 4s ease-in-out infinite; }
+.tt-guide-twinkle { animation: tt-guide-twinkle 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .tt-guide-card, .tt-guide-hand, .tt-guide-tick, .tt-guide-float, .tt-guide-twinkle { animation: none; }
+  .tt-guide-card { transform: translate(208px, 0); }
+  .tt-guide-hand { opacity: 0; }
+  .tt-guide-tick { stroke-dashoffset: 0; }
+}
