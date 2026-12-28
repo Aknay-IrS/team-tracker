@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import {
   ArrowRightIcon,
@@ -191,11 +190,39 @@ export function Glossary({ terms }: { terms: Term[] }) {
 
 export type Screen = { page: HelpPage; href: string | null; area: HelpArea };
 
+/** Where each screen is, in words a person can follow. No addresses or routes. */
 const WHERE: Record<string, string> = {
-  Project: "Projects → open a project",
+  Today: "Sidebar → Today",
+  Tasks: "Sidebar → Tasks",
   Task: "Click any task's title or ID",
+  Inbox: "Sidebar → Inbox, or the bell in the top bar",
+  Projects: "Sidebar → Projects",
+  Project: "Sidebar → Projects → open a project",
   Release: "A project's Releases → open a release",
   Sprint: "A project's Backlog → open a sprint",
+  "Stand-up": "Sidebar → Stand-up",
+  Reports: "Sidebar → Reports",
+  Timeline: "Reports → Timeline of all projects",
+  Export: "Sidebar → Export",
+  "Why Team Tracker": "Sidebar → Why Team Tracker",
+  Settings: "Sidebar → Settings",
+  "User guide": "Sidebar → User guide",
+  Users: "Sidebar → Administration → Users",
+  Groups: "Sidebar → Administration → Groups",
+  Menus: "Sidebar → Administration → Menus",
+  Workspace: "Sidebar → Administration → Workspace",
+  Branding: "Sidebar → Administration → Branding",
+  Integrations: "Sidebar → Administration → Integrations",
+  "Chat & reminders": "Sidebar → Administration → Chat & reminders",
+  "API & webhooks": "Sidebar → Administration → API & webhooks",
+  Import: "Sidebar → Administration → Import",
+  "Audit log": "Sidebar → Administration → Audit log",
+  "Licence & support": "Sidebar → Administration → Licence & support",
+  "Signing in": "The sign-in page, when you're signed out",
+  "Creating an account": "Create account, on the sign-in page",
+  "Confirming your email": "Right after you create an account",
+  "Resetting your password": "Forgot password? on the sign-in page",
+  "First-run setup": "Shown once, on a brand-new install",
 };
 
 export function ScreenList({ screens, openAll }: { screens: Screen[]; openAll?: boolean }) {
@@ -220,16 +247,11 @@ export function ScreenList({ screens, openAll }: { screens: Screen[]; openAll?: 
                     </span>
                   </summary>
                   <div className="space-y-4 px-4 pb-4 pl-11">
-                    <p className="text-xs text-muted-foreground">
-                      Where:{" "}
-                      {s.href ? (
-                        <Link href={s.href} className="font-medium text-foreground underline-offset-2 hover:underline">
-                          {s.href}
-                        </Link>
-                      ) : (
-                        (WHERE[s.page.title] ?? "Inside a project")
-                      )}
-                    </p>
+                    {WHERE[s.page.title] && (
+                      <p className="text-xs text-muted-foreground">
+                        Where: <span className="font-medium text-foreground">{WHERE[s.page.title]}</span>
+                      </p>
+                    )}
                     {s.page.topics.map((t) => (
                       <div key={t.title}>
                         <p className="text-sm font-medium">{t.title}</p>

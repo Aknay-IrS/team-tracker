@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AppSidebar, NavGroup } from "@/components/app/app-sidebar";
+import { AppSidebar, NavGroup, ServerNavLink } from "@/components/app/app-sidebar";
+import { FileKeyIcon } from "lucide-react";
 import { UserMenu } from "@/components/app/user-menu";
 import { HelpPanel } from "@/components/help/help-panel";
 import { NotificationBell } from "@/components/notifications/notification-bell";
@@ -138,8 +139,15 @@ async function AdminNav() {
   if (user?.role !== "admin") return null;
   return (
     <>
-      <NavGroup label="Administration" items="admin" />
-      {isLicenceIssuer(user) && <NavGroup items="owner" />}
+      {/* The licence issuer's link is built here, on the server, so nobody else's browser ever receives it. */}
+      {isLicenceIssuer(user) ? (
+        <>
+          <NavGroup label="Administration" items="admin" extra={["/admin/licence/issue"]} />
+          <ServerNavLink href="/admin/licence/issue" label="Issue licences" icon={<FileKeyIcon />} />
+        </>
+      ) : (
+        <NavGroup label="Administration" items="admin" />
+      )}
     </>
   );
 }

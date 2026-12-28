@@ -21,7 +21,6 @@ import {
   MessagesSquareIcon,
   WebhookIcon,
   BadgeCheckIcon,
-  FileKeyIcon,
   SlidersHorizontalIcon,
   UsersIcon,
   UsersRoundIcon,
@@ -71,21 +70,22 @@ const NAV = {
     { href: "/admin/audit", label: "Audit log", icon: ScrollTextIcon },
     { href: "/admin/licence", label: "Licence & support", icon: BadgeCheckIcon },
   ],
-  // Product owner only: rendered by the layout when isLicenceIssuer(user).
-  owner: [{ href: "/admin/licence/issue", label: "Issue licences", icon: FileKeyIcon }],
 };
 
 const ALL_HREFS = Object.values(NAV).flatMap((group) => group.map((i) => i.href));
 const matches = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");
 
-/** Highlight only the most specific matching link (so /admin/licence/issue doesn't also light up /admin/licence). */
-function isActive(pathname: string, href: string) {
+/**
+ * Highlight only the most specific matching link. `extra` are links the server adds for one person only
+ * (they never live in this file, so their names and addresses don't reach anyone else's browser).
+ */
+function isActive(pathname: string, href: string, extra: string[] = []) {
   if (href === "/admin") return pathname === "/admin";
   if (!matches(pathname, href)) return false;
-  return !ALL_HREFS.some((h) => h.length > href.length && h.startsWith(href + "/") && matches(pathname, h));
+  return ![...ALL_HREFS, ...extra].some((h) => h.length > href.length && h.startsWith(href + "/") && matches(pathname, h));
 }
 
-export function NavGroup({ label, items, hide }: { label?: string; items: keyof typeof NAV; hide?: string[] }) {
+export function NavGroup({ label, items, hide, extra }: { label?: string; items: keyof typeof NAV; hide?: string[]; extra?: string[] }) {
   const hydrated = useHydrated();
   const path = usePathname();
   const pathname = hydrated ? path : ""; // the static shell doesn't know a dynamic page's URL
@@ -95,7 +95,7 @@ export function NavGroup({ label, items, hide }: { label?: string; items: keyof 
       <SidebarGroupContent>
         <SidebarMenu>
           {NAV[items].filter((item) => !hide?.includes(item.href)).map((item) => {
-            const active = isActive(pathname, item.href);
+            const active = isActive(pathname, item.href, extra);
             return (
               <SidebarMenuItem key={item.href}>
                 <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
@@ -107,6 +107,29 @@ export function NavGroup({ label, items, hide }: { label?: string; items: keyof 
               </SidebarMenuItem>
             );
           })}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  );
+}
+
+/** One sidebar link whose label, address and icon come from the server (for links only some people get). */
+export function ServerNavLink({ href, label, icon }: { href: string; label: string; icon: React.ReactNode }) {
+  const hydrated = useHydrated();
+  const path = usePathname();
+  const active = hydrated && matches(path, href);
+  return (
+    <SidebarGroup>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={active} tooltip={label}>
+              <Link href={href}>
+                {icon}
+                <span>{label}</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>

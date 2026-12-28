@@ -586,14 +586,14 @@ const PAGES: HelpEntry[] = [
         {
           title: "API tokens",
           body: [
-            "A personal API token lets your own scripts and tools use Team Tracker's REST API (/api/v1). It acts as you: it sees only the projects and tasks you can see, and can't do admin tasks.",
+            "A personal API token lets your own scripts and tools use Team Tracker's REST API. It acts as you: it sees only the projects and tasks you can see, and can't do admin tasks.",
           ],
           points: [
             "Create one under API tokens: give it a name, pick Read only or Read and write, and when it expires (30, 90 or 365 days, or never).",
             "The token is shown once. Copy it straight away; only a fingerprint of it is stored.",
             "Send it in the Authorization header: Bearer tt_…. Each token can make 600 requests per 10 minutes.",
             "Revoke a token you no longer use, or one that may have leaked. Admins can also revoke any token. Tokens stop working if your account is disabled.",
-            "You can have up to 20 tokens. Your admin has the full API reference (docs/api.md).",
+            "You can have up to 20 tokens. Your admin has the full API reference.",
           ],
         },
       ],
@@ -881,7 +881,7 @@ const PAGES: HelpEntry[] = [
           ],
         },
       ],
-      tips: ["The full API reference with examples is in docs/api.md of your Team Tracker install."],
+      tips: ["The full API reference, with examples, comes with your Team Tracker install."],
     },
   },
   {
@@ -985,32 +985,6 @@ const PAGES: HelpEntry[] = [
           title: "Getting support",
           body: [
             "Download diagnostics saves a small file to attach to your support request: version, database type, which integrations are on, licence status and rough sizes. It has no names, emails, task titles, passwords or keys.",
-          ],
-        },
-      ],
-    },
-  },
-  {
-    match: (p) => p === "/admin/licence/issue",
-    href: "/admin/licence/issue",
-    area: "Admin",
-    page: {
-      title: "Issue licences",
-      summary: "Create signed licence keys for clients. Only the product owner sees this page.",
-      topics: [
-        {
-          title: "Issuing",
-          points: [
-            "Fill in the company name, type, seats and expiry, then Preview. Issue asks for your password and shows the key once, with a Copy button.",
-            "Paid licences need an expiry date. Free licences can be left without one. A lifetime free licence is free, unlimited and never expires, and can't be revoked.",
-            "Lock to web address only if you need to. Without a lock, clients can move servers without a new key.",
-          ],
-        },
-        {
-          title: "Register",
-          points: [
-            "Every licence issued here is kept, encrypted. Search it, filter for free licences, Copy again, or Renew to prefill the form with the same terms.",
-            "Each issue is recorded in the audit log, without the key.",
           ],
         },
       ],
@@ -1225,7 +1199,7 @@ const PAGES: HelpEntry[] = [
           ],
         },
       ],
-      tips: ["Codes come from tracker@wehelpdevs.com. If one doesn't arrive within a minute, check your junk or spam folder."],
+      tips: ["If a code doesn't arrive within a minute, check your junk or spam folder."],
     },
   },
   {
@@ -1261,7 +1235,7 @@ const PAGES: HelpEntry[] = [
         {
           title: "Didn't get the code?",
           points: [
-            "Check your junk or spam folder. Codes come from tracker@wehelpdevs.com.",
+            "Check your junk or spam folder.",
             "Codes expire after 10 minutes and work once. Ask for a new one if needed.",
             "You can request up to 5 codes an hour.",
           ],
@@ -1293,7 +1267,7 @@ const PAGES: HelpEntry[] = [
           ],
         },
       ],
-      tips: ["No email? Check junk or spam for a message from tracker@wehelpdevs.com."],
+      tips: ["No email? Check your junk or spam folder."],
     },
   },
   {
@@ -1321,7 +1295,7 @@ const PAGES: HelpEntry[] = [
         },
         {
           title: "After setup",
-          body: ["Once an account exists, this page is gone for good. Sign in at /login."],
+          body: ["Once an account exists, this page is gone for good. Use the normal sign-in page from then on."],
         },
       ],
     },

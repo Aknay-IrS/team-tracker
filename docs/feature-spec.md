@@ -149,13 +149,8 @@ Notification `kind` values: `mention`, `assigned`, `comment`, `status`,
 
 ## Testing
 
-Playwright 1.65.2 is installed at
-`/private/tmp/claude-501/s/764653632173/scratchpad/shots/node_modules`.
-A signed-in **member** session is saved at
-`/private/tmp/claude-501/s/764653632173/scratchpad/shots/state.json` (demo user,
-owner of project "Website relaunch" with tasks). Put your scripts in
-`/private/tmp/claude-501/s/764653632173/scratchpad/shots/<your-agent>/` and run
-them with node from inside `/private/tmp/claude-501/s/764653632173/scratchpad/shots`.
+Browser tests use Playwright, installed in a temporary folder outside the repository, with a signed-in
+member session saved there too (never commit sessions, tokens or test accounts).
 Viewport 1440x900, colorScheme light, plus a 390x844 check. Verification codes
 and emails in dev are printed to `.next/dev/logs/next-development.log` (no real email is sent
 without `RESEND_API_KEY`). You may create demo data; don't delete others' data.
@@ -200,7 +195,7 @@ Wizard at `/admin/integrations`:
 - With no external DB configured, behaviour must be byte-for-byte the same as
   today (Neon HTTP in production, PGlite in dev).
 - Local testing: there is no local Postgres server. You may install
-  `@electric-sql/pglite-socket` **in your scratchpad folder only** (not the repo)
+  `@electric-sql/pglite-socket` **in a temporary folder only** (not the repo)
   to expose a second PGlite over the Postgres wire protocol as a fake "in-house" DB.
 
 ### Own email
@@ -844,6 +839,11 @@ Back/Next, ticked steps kept in localStorage, a button per step that opens the s
 (on-prem Docker, own cloud, backup/upgrade, a separate demo site; matches docs/self-hosting.md and
 docs/deploy-own-cloud.md), Workflows, What is… (glossary), Every screen (lib/help.ts, same text as the Help
 panel). Search covers all of it and opens the exact step. Admin-only guides and admin screens are hidden from
-members; Issue licences only shows to the licence issuer. Content: lib/guide.ts. Animations use
+members; Issue licences only shows to the licence issuer. Content: lib/guide.ts (types, roles, glossary) and lib/guide-content.ts (guides, workflows; server-only). Animations use
 tw-animate-css and tt-guide-* keyframes in globals.css, and stop under prefers-reduced-motion.
 Rule: anything the guide says must be true in the app; change the guide with the feature.
+Security rules for the guide: the guides and workflows live in lib/guide-content.ts (server-only) and the page
+sends each person only what they may see (admin guides, install guides and admin screens go to admins only).
+Never show routes, file paths, internal addresses or personal email addresses in guide or help text; say where
+things are in words ("Sidebar → Administration → Groups"). The licence-issuing tool is never described in the
+guide or the help.

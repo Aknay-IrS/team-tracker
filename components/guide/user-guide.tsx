@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowRightIcon, SearchIcon, XIcon } from "lucide-react";
 import { UrlTabs } from "@/components/app/url-tabs";
@@ -8,7 +8,7 @@ import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { GUIDES, ROLE_TABLE, ROLE_TABLE_NOTE, ROLES, TERMS, WORKFLOWS, type Guide } from "@/lib/guide";
+import { ROLE_TABLE, ROLE_TABLE_NOTE, ROLES, TERMS, type Guide, type Workflow } from "@/lib/guide";
 import { Reveal, RoleArt } from "./illustrations";
 import { HeroScene } from "./hero-scene";
 import { GuideStepper, GuideToc, ProgressRing } from "./stepper";
@@ -35,11 +35,13 @@ function go(tab: (typeof TABS)[number], guide?: string, step?: number, role?: st
 const norm = (s: string) => s.toLowerCase();
 const PANEL = "animate-in fade-in slide-in-from-bottom-2 duration-300 fill-mode-both motion-reduce:animate-none";
 
-export function UserGuide({ isAdmin, screens }: { isAdmin: boolean; screens: Screen[] }) {
+/** guides, flows and screens arrive already filtered by the server to what this person may see. */
+export function UserGuide({ isAdmin, screens, guides, flows }: { isAdmin: boolean; screens: Screen[]; guides: Guide[]; flows: Workflow[] }) {
   const [q, setQ] = useState("");
-  const guides = useMemo(() => GUIDES.filter((g) => isAdmin || !g.adminOnly), [isAdmin]);
   const useGuides = guides.filter((g) => g.kind === "use");
   const installGuides = guides.filter((g) => g.kind === "install");
+  const installFlow = flows.find((w) => w.id === "install-flow");
+  const tabs = TABS.filter((t) => t !== "install" || installGuides.length > 0);
 
   return (
     <div className="min-w-0 space-y-6">
@@ -61,9 +63,9 @@ export function UserGuide({ isAdmin, screens }: { isAdmin: boolean; screens: Scr
       </div>
 
       {q.trim() ? (
-        <SearchResults q={q.trim()} guides={guides} screens={screens} onPick={() => setQ("")} />
+        <SearchResults q={q.trim()} guides={guides} flows={flows} screens={screens} onPick={() => setQ("")} />
       ) : (
-        <UrlTabs values={[...TABS]} defaultValue="start" className="min-w-0 gap-6">
+        <UrlTabs values={[...tabs]} defaultValue="start" className="min-w-0 gap-6">
           <div className="border-b">
             <TabsList variant="line" className="h-9 max-w-full justify-start gap-5 overflow-x-auto overflow-y-hidden p-0 [scrollbar-width:none]">
               <TabsTrigger value="start" className={TAB_CLASS}>
@@ -75,9 +77,11 @@ export function UserGuide({ isAdmin, screens }: { isAdmin: boolean; screens: Scr
               <TabsTrigger value="how" className={TAB_CLASS}>
                 How to
               </TabsTrigger>
-              <TabsTrigger value="install" className={TAB_CLASS}>
-                Install &amp; deploy
-              </TabsTrigger>
+              {installGuides.length > 0 && (
+                <TabsTrigger value="install" className={TAB_CLASS}>
+                  Install &amp; deploy
+                </TabsTrigger>
+              )}
               <TabsTrigger value="flows" className={TAB_CLASS}>
                 Workflows
               </TabsTrigger>
@@ -91,7 +95,7 @@ export function UserGuide({ isAdmin, screens }: { isAdmin: boolean; screens: Scr
           </div>
 
           <TabsContent className={PANEL} value="start">
-            <StartHere isAdmin={isAdmin} guides={useGuides} />
+            <StartHere isAdmin={isAdmin} guides={useGuides} canInstall={installGuides.length > 0} />
           </TabsContent>
           <TabsContent className={PANEL} value="roles">
             <Roles />
@@ -102,19 +106,17 @@ export function UserGuide({ isAdmin, screens }: { isAdmin: boolean; screens: Scr
           <TabsContent className={PANEL} value="install">
             <div className="mb-5 max-w-3xl space-y-2 text-sm text-muted-foreground">
               <p>
-                For the IT team putting Team Tracker on your own servers (on-prem) or your own cloud accounts. The full reference, with every setting, is in
-                the repository: <code className="rounded bg-muted px-1 py-0.5 text-xs">docs/self-hosting.md</code> and{" "}
-                <code className="rounded bg-muted px-1 py-0.5 text-xs">docs/deploy-own-cloud.md</code>.
+                For the IT team putting Team Tracker on your own servers (on-prem) or your own cloud accounts. The full reference, with every setting, is in the self-hosting and cloud deploy guides that come with the app.
               </p>
             </div>
             <GuidePicker guides={installGuides} tab="install" label="Install & deploy" />
             <div className="mt-8">
-              <WorkflowDiagram flow={WORKFLOWS.find((w) => w.id === "install-flow")!} />
+              {installFlow && <WorkflowDiagram flow={installFlow} />}
             </div>
           </TabsContent>
           <TabsContent className={PANEL} value="flows">
             <div className="grid gap-5 xl:grid-cols-2">
-              {WORKFLOWS.filter((w) => w.id !== "install-flow").map((w) => (
+              {flows.filter((w) => w.id !== "install-flow").map((w) => (
                 <WorkflowDiagram key={w.id} flow={w} />
               ))}
             </div>
@@ -193,7 +195,7 @@ function PathRow({ n, guide, who }: { n: number; guide: Guide; who: string }) {
   );
 }
 
-function StartHere({ isAdmin, guides }: { isAdmin: boolean; guides: Guide[] }) {
+function StartHere({ isAdmin, guides, canInstall }: { isAdmin: boolean; guides: Guide[]; canInstall: boolean }) {
   const pick = (id: string) => guides.find((g) => g.id === id)!;
   const path: { guide: Guide; who: string }[] = [
     { guide: pick("getting-started"), who: "everyone" },
@@ -287,8 +289,10 @@ function StartHere({ isAdmin, guides }: { isAdmin: boolean; guides: Guide[] }) {
           [
             { tab: "flows", title: "Workflows", text: "How work moves, drawn step by step." },
             { tab: "terms", title: "What is…", text: `${TERMS.length} words the app uses, explained simply.` },
-            { tab: "install", title: "Install & deploy", text: "On your own servers, your own cloud, or a demo site." },
-          ] as const
+            canInstall
+              ? ({ tab: "install", title: "Install & deploy", text: "On your own servers, your own cloud, or a demo site." } as const)
+              : ({ tab: "screens", title: "Every screen", text: "What each page does and what everything on it means." } as const),
+          ] satisfies { tab: (typeof TABS)[number]; title: string; text: string }[]
         ).map((m) => (
           <button
             key={m.tab}
@@ -313,7 +317,7 @@ function StartHere({ isAdmin, guides }: { isAdmin: boolean; guides: Guide[] }) {
   );
 }
 
-function SearchResults({ q, guides, screens, onPick }: { q: string; guides: Guide[]; screens: Screen[]; onPick: () => void }) {
+function SearchResults({ q, guides, flows, screens, onPick }: { q: string; guides: Guide[]; flows: Workflow[]; screens: Screen[]; onPick: () => void }) {
   const words = norm(q).split(/\s+/).filter(Boolean);
   const hit = (...texts: (string | undefined)[]) => {
     const hay = norm(texts.filter(Boolean).join(" "));
@@ -326,7 +330,7 @@ function SearchResults({ q, guides, screens, onPick }: { q: string; guides: Guid
       .filter(({ g, s }) => hit(g.title, s.title, s.body, s.code, ...(s.points ?? []))),
   );
   const termHits = TERMS.filter((t) => hit(t.term, t.text));
-  const flowHits = WORKFLOWS.filter((w) => hit(w.title, w.summary, ...w.nodes.flatMap((n) => [n.label, n.detail]), ...(w.notes ?? [])));
+  const flowHits = flows.filter((w) => hit(w.title, w.summary, ...w.nodes.flatMap((n) => [n.label, n.detail]), ...(w.notes ?? [])));
   const screenHits = screens.filter((s) =>
     hit(s.page.title, s.page.summary, ...s.page.topics.flatMap((t) => [t.title, ...(t.body ?? []), ...(t.points ?? [])])),
   );

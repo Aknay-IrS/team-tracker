@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { UserGuide } from "@/components/guide/user-guide";
 import { requireUser } from "@/lib/auth";
 import { helpScreens } from "@/lib/help";
-import { isLicenceIssuer } from "@/lib/license-issuer";
+import { GUIDES, WORKFLOWS } from "@/lib/guide-content";
 
 export const metadata: Metadata = { title: "User guide" };
 
@@ -27,9 +27,11 @@ async function Content() {
   const user = await requireUser();
   const isAdmin = user.role === "admin";
   // Admin screens are only described to admins; everyone else never sees those pages.
-  const issuer = isLicenceIssuer(user);
-  const screens = helpScreens().filter((s) => (isAdmin || s.area !== "Admin") && (issuer || s.href !== "/admin/licence/issue"));
-  return <UserGuide isAdmin={isAdmin} screens={screens} />;
+  // Only what this person may see leaves the server: admin screens, admin guides and install guides go to admins only.
+  const screens = helpScreens().filter((s) => isAdmin || s.area !== "Admin");
+  const guides = GUIDES.filter((g) => isAdmin || !g.adminOnly);
+  const flows = WORKFLOWS.filter((w) => isAdmin || !w.adminOnly);
+  return <UserGuide isAdmin={isAdmin} screens={screens} guides={guides} flows={flows} />;
 }
 
 function GuideSkeleton() {
