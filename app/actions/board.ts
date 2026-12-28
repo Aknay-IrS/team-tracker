@@ -7,7 +7,7 @@ import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { requireUser, type CurrentUser } from "@/lib/auth";
 import { decrypt } from "@/lib/crypto";
-import { canAccessProject, canAccessTask, listTasks } from "@/lib/data";
+import { canAccessProject, canAccessTask, canManageProject, listTasks } from "@/lib/data";
 import { recordActivity } from "@/lib/activity";
 import type { TaskStatus } from "@/lib/db/schema";
 import type { ActionResult } from "./work";
@@ -36,6 +36,10 @@ export type BoardData = {
   statuses: BoardStatus[];
   labels: LabelOption[];
   meta: Record<string, TaskMeta>;
+  /** Kanban work-in-progress limits by column id (base status or custom column). */
+  wip: Record<string, number>;
+  /** Owner or admin: may change limits. */
+  canManage: boolean;
 };
 
 const STATUS = z.enum(["todo", "in_progress", "blocked", "done"]);
@@ -141,12 +145,14 @@ export async function getBoardData(projectId: string): Promise<BoardData | { ok:
   if (!(await canAccessProject(user, projectId))) return fail("Project not found.");
   const tasks = await listTasks(user, { projectIds: [projectId], includePaused: true });
   const labelIds = [...new Set(tasks.flatMap((t) => t.labelIds))];
-  const [statuses, labels, meta] = await Promise.all([
+  const [statuses, labels, meta, wipRows, canManage] = await Promise.all([
     loadStatuses(projectId),
     loadLabels(labelIds),
     loadMeta(tasks.map((t) => t.id)),
+    db.select().from(schema.boardWipLimits).where(eq(schema.boardWipLimits.projectId, projectId)),
+    canManageProject(user, projectId),
   ]);
-  return { ok: true, statuses, labels, meta };
+  return { ok: true, statuses, labels, meta, wip: Object.fromEntries(wipRows.map((r) => [r.columnKey, r.wip])), canManage };
 }
 
 /* ─── Moving cards ────────────────────────────────────────────────────────── */
@@ -294,4 +300,25 @@ export async function moveTask(taskId: string, input: MoveInput): Promise<Action
 
   revalidatePath("/", "layout");
   return { ok: true, id: taskId };
+}
+
+/** Sets or clears a column's work-in-progress limit (Kanban). The board shows it; going over turns the column red. */
+export async function setWipLimit(projectId: string, columnKey: string, wip: number | null): Promise<ActionResult> {
+  const user = await requireUser();
+  if (!UUID.safeParse(projectId).success) return fail("Invalid project.");
+  if (!STATUS.safeParse(columnKey).success && !UUID.safeParse(columnKey).success) return fail("Invalid column.");
+  if (wip !== null && (!Number.isInteger(wip) || wip < 1 || wip > 99)) return fail("Use a whole number from 1 to 99.");
+  if (!(await canManageProject(user, projectId))) return fail("Only the project owner or an admin can set limits.");
+  if (wip === null) {
+    await db
+      .delete(schema.boardWipLimits)
+      .where(and(eq(schema.boardWipLimits.projectId, projectId), eq(schema.boardWipLimits.columnKey, columnKey)));
+  } else {
+    await db
+      .insert(schema.boardWipLimits)
+      .values({ projectId, columnKey, wip })
+      .onConflictDoUpdate({ target: [schema.boardWipLimits.projectId, schema.boardWipLimits.columnKey], set: { wip } });
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
 }

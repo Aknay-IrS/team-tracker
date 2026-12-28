@@ -1,5 +1,6 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, inArray, ne } from "drizzle-orm";
+import { currentPeriods } from "./periods";
 import { db, schema } from "./db";
 import type { CurrentUser } from "./auth";
 import { listProjects } from "./data";
@@ -22,31 +23,57 @@ export async function loadAgileNav(user: CurrentUser): Promise<{ projects: Agile
   const [sections, sprints, releases] = await Promise.all([
     visibleSections(user, list),
     db
-      .select({ id: schema.cycles.id, name: schema.cycles.name, projectId: schema.cycles.projectId })
+      .select({
+        id: schema.cycles.id,
+        name: schema.cycles.name,
+        projectId: schema.cycles.projectId,
+        releaseId: schema.cycles.releaseId,
+        status: schema.cycles.status,
+        startDate: schema.cycles.startDate,
+        endDate: schema.cycles.endDate,
+      })
       .from(schema.cycles)
-      .where(and(inArray(schema.cycles.projectId, ids), eq(schema.cycles.status, "active"))),
+      .where(and(inArray(schema.cycles.projectId, ids), ne(schema.cycles.status, "completed"))),
     db
-      .select({ id: schema.releases.id, name: schema.releases.name, projectId: schema.releases.projectId })
+      .select({
+        id: schema.releases.id,
+        name: schema.releases.name,
+        projectId: schema.releases.projectId,
+        status: schema.releases.status,
+        startDate: schema.releases.startDate,
+        releaseDate: schema.releases.releaseDate,
+      })
       .from(schema.releases)
-      .where(and(inArray(schema.releases.projectId, ids), eq(schema.releases.status, "in_progress"))),
+      .where(and(inArray(schema.releases.projectId, ids), ne(schema.releases.status, "released"))),
   ]);
+  const { today } = currentPeriods(user.timezone);
+  // Tuleap: open milestones whose timeframe includes today (a release in progress counts too).
+  const currentSprint = (c: (typeof sprints)[number]) => c.status === "active" || (c.startDate <= today && today <= c.endDate);
+  const currentRelease = (r: (typeof releases)[number]) =>
+    r.status === "in_progress" || ((!r.startDate || r.startDate <= today) && (!r.releaseDate || today <= r.releaseDate) && !!(r.startDate || r.releaseDate));
+  const sprintView = (c: (typeof sprints)[number]) => ({ id: c.id, name: safeDecrypt(c.name, planCtx.cycleName(c.id)) });
   return {
     more,
     projects: list.map((p) => {
       const s = sections.get(p.id) ?? new Set();
+      const mine = sprints.filter((c) => c.projectId === p.id && currentSprint(c));
       return {
         id: p.id,
         name: p.name,
         color: p.color,
         sections: PROJECT_SECTIONS.filter((x) => s.has(x.key)).map((x) => ({ key: x.key, label: x.label })),
-        sprints: s.has("backlog")
-          ? sprints.filter((c) => c.projectId === p.id).map((c) => ({ id: c.id, name: safeDecrypt(c.name, planCtx.cycleName(c.id)) }))
-          : [],
-        releases: s.has("releases")
+        releases: s.has("backlog") || s.has("releases")
           ? releases
-              .filter((r) => r.projectId === p.id)
-              .map((r) => ({ id: r.id, name: safeDecrypt(r.name, planCtx.releaseName(r.id)) }))
+              .filter((r) => r.projectId === p.id && currentRelease(r))
+              .slice(0, 5)
+              .map((r) => ({
+                id: r.id,
+                name: safeDecrypt(r.name, planCtx.releaseName(r.id)),
+                sprints: mine.filter((c) => c.releaseId === r.id).map(sprintView),
+              }))
           : [],
+        // Current sprints outside any release.
+        sprints: s.has("backlog") ? mine.filter((c) => !c.releaseId).map(sprintView) : [],
       };
     }),
   };

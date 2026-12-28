@@ -14,7 +14,7 @@ export type MenuKey = (typeof MENU_ITEMS)[number]["key"];
 /** Sections of a project (Tuleap calls them services). Each project can switch them off or limit them. */
 export const PROJECT_SECTIONS = [
   { key: "board", label: "Board" },
-  { key: "backlog", label: "Backlog & sprints" },
+  { key: "backlog", label: "Backlog" },
   { key: "releases", label: "Releases" },
   { key: "epics", label: "Epics" },
   { key: "bugs", label: "Bugs" },

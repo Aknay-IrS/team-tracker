@@ -98,7 +98,7 @@ export function PlanningSection({ taskId, canEdit }: TaskSectionProps) {
                   <dt className="text-xs font-medium text-muted-foreground">Sprint</dt>
                   <dd className="min-w-0">
                     {data.cycles.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">No sprints planned. Create one on the project&apos;s Backlog &amp; sprints tab.</p>
+                      <p className="text-xs text-muted-foreground">No sprints planned. Open a release on the project&apos;s Backlog and create one there.</p>
                     ) : (
                       <Select
                         value={data.cycleId ?? NONE}

@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
   CalendarIcon,
+  CalendarRangeIcon,
   ChevronDownIcon,
   CopyIcon,
   FileTextIcon,
@@ -63,6 +65,7 @@ import type { ReleaseView, ReleasesData } from "@/lib/releases";
 import { nextReleaseName } from "@/lib/release-name";
 import { cn } from "@/lib/utils";
 import { BurndownChart } from "./burndown-chart";
+import { DeadlineBadge } from "./deadline-forecast";
 import { ReleaseDialog } from "./release-dialog";
 import { QuickAdd } from "./plan-task-row";
 import { ProgressBar, plural, pts } from "./shared";
@@ -138,7 +141,7 @@ export function ReleasesView({ projectId, canManage, data }: { projectId: string
   );
 }
 
-function ReleaseCard({
+export function ReleaseCard({
   release: r,
   data,
   canManage,
@@ -199,6 +202,7 @@ function ReleaseCard({
                 {r.name}
               </h3>
               <span className={cn(LOZENGE, STATUS_TONE[r.status])}>{STATUS_LABEL[r.status]}</span>
+              {r.forecast && c.items > 0 && <DeadlineBadge f={r.forecast} />}
             </div>
             <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground tabular-nums">
               <CalendarIcon className="size-3" aria-hidden />
@@ -344,9 +348,14 @@ function ReleaseCard({
               aria-expanded={panel === "burnup"}
               onClick={() => setPanel((p) => (p === "burnup" ? null : "burnup"))}
             >
-              <TrendingUpIcon /> Burnup
+              <TrendingUpIcon /> Charts
             </Button>
           )}
+          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" asChild>
+            <Link href={`/projects/${projectId}/releases/${r.id}`}>
+              <CalendarRangeIcon /> Planning
+            </Link>
+          </Button>
           <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" onClick={() => setNotesOpen(true)}>
             <FileTextIcon /> Release notes
           </Button>
@@ -375,8 +384,9 @@ function ReleaseCard({
       )}
 
       {panel === "burnup" && r.burnup && (
-        <div className="border-t px-4 py-4">
+        <div className="grid gap-6 border-t px-4 py-4 lg:grid-cols-2">
           <BurndownChart data={r.burnup} mode="up" title="Release burnup" noun="release" />
+          <BurndownChart data={r.burnup} mode="down" title="Release burndown" noun="release" />
         </div>
       )}
 

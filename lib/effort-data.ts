@@ -3,6 +3,7 @@ import { inArray, sql } from "drizzle-orm";
 import { db, schema } from "./db";
 import type { TaskView } from "./data";
 import { isEstimatedInPoints, pointsOf, remainingOf } from "./effort";
+import { paceFrom, type Pace } from "./timeline";
 
 /** Minutes logged per task (all time). */
 export async function loggedMinutesByTask(taskIds: string[]): Promise<Map<string, number>> {
@@ -130,4 +131,35 @@ export function rollUp(tasks: (EffortTask & { id: string; parentId: string | nul
   };
   for (const t of tasks) visit(t.id, new Set());
   return { totals: memo, children };
+}
+
+/* ─── Pace and open work (forecasts against deadlines) ────────────────────── */
+
+type PaceTask = { id: string; parentId: string | null; points?: number | null; size?: TaskView["size"]; status: TaskView["status"]; cycleId: string | null; cadence: TaskView["cadence"] };
+
+/** The team's pace in a project: done points of the last finished (not cancelled) sprints, and their length. */
+export function paceOf(
+  cycles: { id: string; status: string; startDate: string; endDate: string; cancelledAt?: Date | null }[],
+  tasks: PaceTask[],
+): Pace {
+  const oneOff = tasks.filter((t) => t.cadence === "once");
+  const places = placeTasks(oneOff);
+  const done = cycles.filter((c) => c.status === "completed" && !c.cancelledAt).sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const velocities = done.map((c) =>
+    oneOff.filter((t) => t.cycleId === c.id && t.status === "done").reduce((s, t) => s + countedPoints(t, places.get(t.id)), 0),
+  );
+  const lengths = done.map((c) => Math.round((Date.parse(c.endDate) - Date.parse(c.startDate)) / 86_400_000) + 1);
+  return paceFrom(velocities, lengths);
+}
+
+/** Open points (counted once at the highest pointed level) and open items with no points, among `tasks`. */
+export function openWork(tasks: { id: string; parentId: string | null; points?: number | null; size?: TaskView["size"]; status: TaskView["status"] }[]) {
+  const places = placeTasks(tasks);
+  const open = tasks.filter((t) => t.status !== "done");
+  const remaining = open.reduce((s, t) => s + countedPoints(t, places.get(t.id)), 0);
+  const unpointed = open.filter((t) => {
+    const p = places.get(t.id);
+    return !p?.covered && !p?.container && (t.points ?? null) === null && !t.size;
+  }).length;
+  return { remaining, unpointed };
 }

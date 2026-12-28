@@ -3,6 +3,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "./db";
 import { decrypt } from "./crypto";
 import type { FieldKind, TaskStatus } from "./db/schema";
+import { parseDod, scrumCtx } from "./scrum";
 
 export const STATUS_NAME: Record<TaskStatus, string> = { todo: "To do", in_progress: "In progress", blocked: "Blocked", done: "Done" };
 
@@ -71,6 +72,8 @@ export async function checkStatusChange(task: { id: string; projectId: string | 
   const err = transitionError(rules, from, to);
   if (err) return err;
   if (to === "done") {
+    const dodError = await dodCheck(task.id, task.projectId);
+    if (dodError) return dodError;
     const required = (await loadFields(task.projectId)).filter((f) => f.requiredForDone && f.kind !== "checkbox");
     if (required.length) {
       const values = await loadFieldValues(task.id);
@@ -85,6 +88,29 @@ export async function checkStatusChange(task: { id: string; projectId: string | 
     }
   }
   return null;
+}
+
+/** With "Done means Done" on, every Definition of Done item must be ticked on the task. */
+async function dodCheck(taskId: string, projectId: string): Promise<string | null> {
+  const [p] = await db
+    .select({ enforce: schema.projects.enforceDod, dod: schema.projects.definitionOfDone })
+    .from(schema.projects)
+    .where(eq(schema.projects.id, projectId));
+  if (!p?.enforce || !p.dod) return null;
+  let raw: string;
+  try {
+    raw = decrypt(p.dod, scrumCtx.dod(projectId));
+  } catch {
+    return null;
+  }
+  const items = parseDod(raw);
+  if (!items.length) return null;
+  const ticked = new Set(
+    (await db.select({ key: schema.taskDodChecks.itemKey }).from(schema.taskDodChecks).where(eq(schema.taskDodChecks.taskId, taskId))).map((r) => r.key),
+  );
+  const open = items.filter((i) => !ticked.has(i.key));
+  if (!open.length) return null;
+  return `Tick the Definition of Done first: ${open.length === 1 ? open[0].text : `${open.length} items are open`}.`;
 }
 
 /** For bulk moves: the ids that may move to `to` (others are skipped). */

@@ -40,6 +40,13 @@ export async function canRunSprints(user: CurrentUser, projectId: string) {
   return r.productOwnerId === user.id || r.scrumMasterId === user.id;
 }
 
+/** Scrum Guide: only the Product Owner may cancel a sprint (owner or admin when the project has no Product Owner). */
+export async function canCancelSprints(user: CurrentUser, projectId: string) {
+  const roles = await projectRoles(projectId);
+  if (roles.productOwnerId) return roles.productOwnerId === user.id;
+  return canManageProject(user, projectId);
+}
+
 /** Order the product backlog: owner, admin or Product Owner. */
 export async function canRankBacklog(user: CurrentUser, projectId: string) {
   if (await canManageProject(user, projectId)) return true;
@@ -49,7 +56,7 @@ export async function canRankBacklog(user: CurrentUser, projectId: string) {
 /* ─── Settings ────────────────────────────────────────────────────────────── */
 
 export type DodItem = { key: string; text: string };
-export type ScrumSettings = ScrumRoles & { productGoal: string | null; dod: DodItem[] };
+export type ScrumSettings = ScrumRoles & { productGoal: string | null; dod: DodItem[]; enforceDod: boolean };
 
 export const dodKey = (text: string) => createHash("sha256").update(text.trim().toLowerCase()).digest("hex").slice(0, 16);
 
@@ -75,13 +82,14 @@ export async function loadScrumSettings(projectId: string): Promise<ScrumSetting
       definitionOfDone: schema.projects.definitionOfDone,
       productOwnerId: schema.projects.productOwnerId,
       scrumMasterId: schema.projects.scrumMasterId,
+      enforceDod: schema.projects.enforceDod,
     })
     .from(schema.projects)
     .where(eq(schema.projects.id, projectId));
-  if (!p) return { productGoal: null, dod: [], productOwnerId: null, scrumMasterId: null };
+  if (!p) return { productGoal: null, dod: [], productOwnerId: null, scrumMasterId: null, enforceDod: false };
   const goal = p.productGoal ? safeDecrypt(p.productGoal, scrumCtx.productGoal(projectId)) : null;
   const dod = p.definitionOfDone ? safeDecrypt(p.definitionOfDone, scrumCtx.dod(projectId)) : null;
-  return { productGoal: goal, dod: parseDod(dod), productOwnerId: p.productOwnerId, scrumMasterId: p.scrumMasterId };
+  return { productGoal: goal, dod: parseDod(dod), productOwnerId: p.productOwnerId, scrumMasterId: p.scrumMasterId, enforceDod: p.enforceDod };
 }
 
 /* ─── Backlog order ───────────────────────────────────────────────────────── */
@@ -117,7 +125,11 @@ export type SprintPlan = {
   /** Committed items without points / without an estimate. */
   unpointed: number;
   unestimated: number;
+  /** Work assigned per person in the sprint (items and their children): estimate hours, points, open items. */
+  load: LoadRow[];
 };
+
+export type LoadRow = { userId: string | null; name: string; hours: number; points: number; items: number; open: number };
 
 export function capacityRows(
   members: { id: string; name: string }[],
@@ -136,13 +148,13 @@ export function capacityRows(
 
 /** Done points of each completed sprint, oldest first (points counted once). */
 export function sprintVelocities(
-  cycles: { id: string; name: string; status: CycleStatus; startDate: string }[],
+  cycles: { id: string; name: string; status: CycleStatus; startDate: string; cancelledAt?: Date | null }[],
   tasks: Pick<TaskView, "id" | "parentId" | "points" | "size" | "status" | "cycleId" | "cadence">[],
 ) {
   const oneOff = tasks.filter((t) => t.cadence === "once");
   const places = placeTasks(oneOff);
   return cycles
-    .filter((c) => c.status === "completed")
+    .filter((c) => c.status === "completed" && !c.cancelledAt) // a cancelled sprint says nothing about pace
     .sort((a, b) => a.startDate.localeCompare(b.startDate))
     .map((c) => ({
       id: c.id,
@@ -191,7 +203,36 @@ export async function loadSprintPlan(user: CurrentUser, cycleId: string): Promis
     else unestimated++;
     if (!place?.covered && t.points === null && !t.size) unpointed++;
   }
+  // Load: the sprint's items plus everything under them, counted where the work sits.
+  const inSprint = new Set(committed.map((t) => t.id));
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const t of oneOff) if (t.parentId && inSprint.has(t.parentId) && !inSprint.has(t.id)) {
+      inSprint.add(t.id);
+      grew = true;
+    }
+  }
+  const byPerson = new Map<string | null, LoadRow>();
+  for (const t of oneOff) {
+    if (!inSprint.has(t.id)) continue;
+    const place = places.get(t.id);
+    const row = byPerson.get(t.assigneeId) ?? { userId: t.assigneeId, name: t.assigneeName ?? "Unassigned", hours: 0, points: 0, items: 0, open: 0 };
+    row.points += countedPoints(t, place);
+    if (!place?.container) {
+      row.hours += (t.estimateMinutes ?? 0) / 60;
+      row.items++;
+      if (t.status !== "done") row.open++;
+    }
+    byPerson.set(t.assigneeId, row);
+  }
+  for (const r of rows) if (!byPerson.has(r.userId)) byPerson.set(r.userId, { userId: r.userId, name: r.name, hours: 0, points: 0, items: 0, open: 0 });
+  const load = [...byPerson.values()]
+    .map((r) => ({ ...r, hours: Math.round(r.hours * 10) / 10 }))
+    .sort((a, b) => (a.userId === null ? 1 : b.userId === null ? -1 : a.name.localeCompare(b.name)));
+
   return {
+    load,
     cycleId,
     workingDays: days,
     rows,
@@ -454,6 +495,8 @@ export type SprintDetail = {
   goal: string | null;
   goalMet: boolean | null;
   reviewNotes: string | null;
+  releaseId: string | null;
+  cancelled: boolean;
 };
 
 export async function loadSprint(cycleId: string): Promise<SprintDetail | null> {
@@ -469,5 +512,44 @@ export async function loadSprint(cycleId: string): Promise<SprintDetail | null> 
     goal: decryptOpt(c.goal, scrumCtx.sprintGoal(c.id)),
     goalMet: c.goalMet,
     reviewNotes: decryptOpt(c.reviewNotes, scrumCtx.review(c.id)),
+    releaseId: c.releaseId ?? null,
+    cancelled: !!c.cancelledAt,
+  };
+}
+
+/* ─── Team: points done per person per sprint ─────────────────────────────── */
+
+export type TeamPoints = {
+  sprints: { id: string; name: string; endDate: string }[];
+  people: { userId: string | null; name: string; points: number[]; total: number }[];
+};
+
+/** Done points per assignee in each of the last finished sprints (cancelled ones left out), oldest first. */
+export async function loadTeamPoints(user: CurrentUser, projectId: string, last = 6): Promise<TeamPoints> {
+  const [cycles, tasks] = await Promise.all([
+    db.select().from(schema.cycles).where(eq(schema.cycles.projectId, projectId)),
+    listTasks(user, { projectIds: [projectId], includePaused: true }),
+  ]);
+  const sprints = cycles
+    .filter((c) => c.status === "completed" && !c.cancelledAt)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))
+    .slice(-last)
+    .map((c) => ({ id: c.id, name: safeDecrypt(c.name, planCtx.cycleName(c.id)), endDate: c.endDate }));
+  const oneOff = tasks.filter((t) => t.cadence === "once");
+  const places = placeTasks(oneOff);
+  const idx = new Map(sprints.map((s, i) => [s.id, i]));
+  const people = new Map<string | null, TeamPoints["people"][number]>();
+  for (const t of oneOff) {
+    if (t.status !== "done" || !t.cycleId || !idx.has(t.cycleId)) continue;
+    const p = countedPoints(t, places.get(t.id));
+    if (!p) continue;
+    const row = people.get(t.assigneeId) ?? { userId: t.assigneeId, name: t.assigneeName ?? "Unassigned", points: sprints.map(() => 0), total: 0 };
+    row.points[idx.get(t.cycleId)!] += p;
+    row.total += p;
+    people.set(t.assigneeId, row);
+  }
+  return {
+    sprints,
+    people: [...people.values()].sort((a, b) => (a.userId === null ? 1 : b.userId === null ? -1 : b.total - a.total || a.name.localeCompare(b.name))),
   };
 }

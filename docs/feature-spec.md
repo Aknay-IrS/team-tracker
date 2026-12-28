@@ -800,3 +800,26 @@ their own PostgreSQL. Guides: `docs/self-hosting.md` (Docker) and
 - **Menu rules** (Admin → Menus): each sidebar menu (Inbox, Tasks, Projects, Agile, Stand-up, Reports, Export, Why) can be switched off, limited to some groups or people, or hidden from some. Hidden menus also send the page back to Today. Admins always see everything. Today and Settings always stay.
 - **Project sections** (project → Sections, owner or admin): the same rules for Board, Backlog & sprints, Releases, Epics, Bugs, Goals, Recurring, All tasks and Members. A switched-off section is hidden from everyone; the owner and admins ignore allow / hide lists. The sprint page follows Backlog & sprints.
 - Tables: `user_groups`, `user_group_members`, `project_groups`, `nav_settings`, `nav_grants` (migration 0008, additive).
+
+## Tuleap-style planning: releases hold sprints
+
+- `cycles.release_id` (migration 0009): a sprint belongs to a release (Tuleap: Release > Sprint). Sprints made before stay outside releases and show under "Sprints without a release".
+- **Backlog** (project tab, formerly "Backlog & sprints"): top backlog on the left (open items with no release, own or inherited, and not in a live sprint), releases on the right (not shipped) with items, points, progress and their sprints. Drag rows onto a release; "New release" here.
+- **Release page** `/projects/[id]/releases/[releaseId]`: Planning (release backlog left, the release's sprints right, "New sprint" creates the sprint in the release, drag between them), Overview (the release card: counts, burnup, notes, status), Taskboard (board of the release's items).
+- **Sprint page**: breadcrumb Project › Backlog › Release › Sprint; tabs Overview (report, burndown), Taskboard, Review & retro.
+- **Placement rules** (`placeItem`): into a sprint → also into the sprint's release; to a release backlog → out of any live sprint, in that release; to the top backlog → out of sprint and release. Editing a sprint into a release pulls its items into the release. Completing a release sprint rolls unfinished work to the release's next planned sprint, else to the release backlog.
+- **Sidebar**: under each project, current releases (open, in progress or dated around today; up to five) with their current sprints, as Tuleap's sidebar does.
+
+## Scrum rules, agile extras and timeline charts
+
+- **Sprint goal lock**: `setSprintGoal` refuses once a sprint is active or completed.
+- **Cancel sprint** (`cancelSprint`): Product Owner only (owner or admin when no PO is set). Sets `cycles.cancelled_at` and completes the sprint; unfinished items go back to the release backlog. Cancelled sprints are left out of velocity, forecasts and the team table. Audit entry `sprint.cancel`.
+- **Adding to a running sprint** (`placeItem`) returns `needsConfirm`; the UI asks "Add anyway".
+- **Done means Done** (`projects.enforce_dod`): moving to Done is refused until every DoD check on the item is ticked.
+- **WIP limits** (`board_wip_limits`): per column (base status or custom column), set by the owner or an admin; shown as `n/limit`, red when over. Display only, as in Tuleap Kanban.
+- **Taskboard** (release and sprint pages): swimlane per backlog item, children as cards per status column; drag uses `moveTask` (workflow rules apply); add a child in place; collapse rows; hide finished rows.
+- **Impediments** (sprint Overview): open items Blocked (days since the status change) or waiting on unfinished dependencies (days since the link was made).
+- **Load vs capacity** (sprint Overview): estimate hours per assignee over the sprint's items and their children, against capacity hours.
+- **Forecast vs deadline** (`lib/timeline.ts`): pace = average done points of the last 3 finished sprints; finish = today + remaining ÷ pace × sprint length. Status: done, on_track, at_risk (< 3 days of slack), late (after the date, or the date passed with work open), unknown (no pace), no_deadline. Shown on release lanes, release cards, release Overview, Reports and the portfolio timeline.
+- **Charts**: release burndown next to the burnup; sprint burnup next to the burndown; project burnup in Reports (scope grows as items are created; ideal line to the target date; dashed forecast to the finish day; "Due" marker); points done per person per sprint (last 6 sprints).
+- **Portfolio timeline** `/reports/timeline` (needs the Reports menu): projects (start → target), releases, sprints, Today line, dashed forecast extension when late, with a table view.

@@ -23,17 +23,31 @@ const fmt = (n: number) => (Math.round(n * 10) / 10).toString();
  * Burndown (work left per day vs an ideal straight line) or burnup (work done
  * per day vs total scope), in points or hours. Plain SVG.
  */
+const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 export function BurndownChart({
   data,
   mode = "down",
   title,
   noun = "sprint",
+  deadline,
+  forecastEnd,
+  showIdeal = true,
+  showDaysLeft = true,
 }: {
   data: Burndown;
   mode?: "down" | "up";
   title?: string;
   /** What the chart covers, for the summary ("sprint has ended"). */
   noun?: string;
+  /** A due date inside the range: drawn as a marker, and the ideal line aims at it. */
+  deadline?: string | null;
+  /** Forecast finish day: a dashed projection from today's value to it (clipped at the chart's end). */
+  forecastEnd?: string | null;
+  /** The ideal line only means something with a goal date. */
+  showIdeal?: boolean;
+  /** "N days left" in the summary (sprints, releases). */
+  showDaysLeft?: boolean;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(520);
@@ -56,7 +70,19 @@ export function BurndownChart({
   const valueOf = (p: { remaining: number; scope: number }) => (up ? Math.round((p.scope - p.remaining) * 10) / 10 : p.remaining);
   const n = diffDays(data.startDate, data.endDate) + 1;
   const days = Array.from({ length: n }, (_, i) => addDayKeys(data.startDate, i));
-  const ideal = (i: number) => (n > 1 ? (up ? data.scope * (i / (n - 1)) : data.scope * (1 - i / (n - 1))) : 0);
+  const deadlineIdx = deadline ? diffDays(data.startDate, deadline) : -1;
+  const showDeadline = deadlineIdx >= 0 && deadlineIdx < n;
+  // The ideal line reaches the goal at the deadline when there is one, else at the end of the range.
+  const idealSpan = showDeadline && deadlineIdx > 0 ? deadlineIdx : n - 1;
+  const ideal = (i: number) => {
+    if (idealSpan <= 0) return up ? data.scope : 0;
+    const f = Math.min(1, i / idealSpan);
+    return Math.round((up ? data.scope * f : data.scope * (1 - f)) * 10) / 10;
+  };
+  const forecastIdx = forecastEnd ? diffDays(data.startDate, forecastEnd) : -1;
+  const showForecast = forecastIdx > 0 && data.actual.length > 0 && forecastIdx > data.actual.length - 1;
+  // Past the chart's end: stop at the edge, at the value the projection has reached there.
+  const fEndIdx = Math.min(forecastIdx, n - 1);
   const yMaxRaw = Math.max(1, data.scope, ...data.actual.map((p) => Math.max(p.remaining, p.scope)));
   const step = niceStep(yMaxRaw);
   const yMax = Math.ceil(yMaxRaw / step) * step;
@@ -79,9 +105,10 @@ export function BurndownChart({
   const daysLeft = diffDays(data.today, data.endDate) + 1;
   const when = daysLeft > 1 ? `${plural(daysLeft, "day")} left` : daysLeft === 1 ? "last day" : `${noun} has ended`;
   const units = (v: number) => `${fmt(v)} ${unit}${fmt(v) === "1" ? "" : "s"}`;
+  const whenPart = showDaysLeft ? `, ${when}` : "";
   const summary = last
-    ? (up ? `${units(valueOf(last))} done of ${fmt(last.scope)}, ${when}. ` : `${units(last.remaining)} of ${fmt(data.scope)} remaining, ${when}. `) +
-      (Math.abs(gap) < 0.5 ? "On track with the ideal line." : gap > 0 ? `${units(gap)} behind the ideal line.` : `${units(-gap)} ahead of the ideal line.`) +
+    ? (up ? `${units(valueOf(last))} done of ${fmt(last.scope)}${whenPart}. ` : `${units(last.remaining)} of ${fmt(data.scope)} remaining${whenPart}. `) +
+      (!showIdeal ? "" : Math.abs(gap) < 0.5 ? "On track with the ideal line." : gap > 0 ? `${units(gap)} behind the ideal line.` : `${units(-gap)} ahead of the ideal line.`) +
       (data.unestimated ? ` ${plural(data.unestimated, "task")} without an estimate count${data.unestimated === 1 ? "s" : ""} as 0.` : "")
     : `The ${noun} hasn't started yet.`;
 
@@ -118,12 +145,30 @@ export function BurndownChart({
               Scope
             </li>
           )}
+          {showIdeal && (
           <li className="flex items-center gap-1.5">
             <svg width="16" height="8" aria-hidden>
               <line x1="0" x2="16" y1="4" y2="4" className="stroke-muted-foreground/60" strokeWidth="1.5" strokeDasharray="3 3" />
             </svg>
             Ideal
           </li>
+          )}
+          {showForecast && (
+            <li className="flex items-center gap-1.5">
+              <svg width="16" height="8" aria-hidden>
+                <line x1="0" x2="16" y1="4" y2="4" className="stroke-primary/70" strokeWidth="2" strokeDasharray="5 3" />
+              </svg>
+              Forecast
+            </li>
+          )}
+          {showDeadline && (
+            <li className="flex items-center gap-1.5">
+              <svg width="8" height="10" aria-hidden>
+                <line x1="4" x2="4" y1="0" y2="10" className="stroke-destructive/70" strokeWidth="1.5" />
+              </svg>
+              Due
+            </li>
+          )}
         </ul>
       </div>
       <div ref={wrap} className="relative">
@@ -156,7 +201,7 @@ export function BurndownChart({
           </text>
           {/* X axis labels */}
           {days.map((d, i) =>
-            (i % labelEvery === 0 && n - 1 - i >= Math.max(2, labelEvery)) || i === 0 || i === n - 1 ? (
+            (n > 70 ? d.endsWith("-01") && i > 6 && n - 1 - i > 25 && Number(d.slice(5, 7)) % Math.max(1, Math.ceil(n / 30 / Math.max(2, Math.floor(plotW / 44)))) === 0 : i % labelEvery === 0 && n - 1 - i >= Math.max(2, labelEvery)) || i === 0 || i === n - 1 ? (
               <text
                 key={d}
                 x={x(i)}
@@ -164,7 +209,7 @@ export function BurndownChart({
                 textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}
                 className="fill-muted-foreground text-[10px] tabular-nums"
               >
-                {i === 0 || i === n - 1 ? shortDay(d, data.today) : Number(d.slice(8))}
+                {i === 0 || i === n - 1 ? shortDay(d, data.today) : n > 70 ? MONTH[Number(d.slice(5, 7)) - 1] : Number(d.slice(8))}
               </text>
             ) : null,
           )}
@@ -191,15 +236,52 @@ export function BurndownChart({
             </g>
           )}
           {/* Ideal */}
-          <line
-            x1={x(0)}
-            y1={y(up ? 0 : data.scope)}
-            x2={x(n - 1)}
-            y2={y(up ? data.scope : 0)}
+          {showIdeal && (
+          <polyline
+            points={`${x(0)},${y(up ? 0 : data.scope)} ${x(idealSpan)},${y(up ? data.scope : 0)} ${x(n - 1)},${y(up ? data.scope : 0)}`}
+            fill="none"
             className="stroke-muted-foreground/60"
             strokeWidth={1.5}
             strokeDasharray="4 4"
           />
+          )}
+          {/* Deadline */}
+          {showDeadline && (
+            <g data-testid="chart-deadline">
+              <line x1={x(deadlineIdx)} x2={x(deadlineIdx)} y1={PAD.t - 4} y2={PAD.t + plotH} className="stroke-destructive/70" strokeWidth={1.5} />
+              <text
+                x={x(deadlineIdx)}
+                y={PAD.t - 8}
+                textAnchor={deadlineIdx >= n - 3 ? "end" : "middle"}
+                className="fill-destructive text-[10px] font-medium"
+                dx={showToday && Math.abs(deadlineIdx - todayIdx) < 4 ? (deadlineIdx >= todayIdx ? 22 : -22) : 0}
+              >
+                Due
+              </text>
+            </g>
+          )}
+          {/* Forecast */}
+          {showForecast && last && (
+            <g data-testid="chart-forecast">
+              <line
+                x1={x(lastIdx)}
+                y1={y(valueOf(last))}
+                x2={x(fEndIdx)}
+                y2={y(valueOf(last) + ((up ? last.scope : 0) - valueOf(last)) * ((fEndIdx - lastIdx) / Math.max(1, forecastIdx - lastIdx)))}
+                className="stroke-primary/70"
+                strokeWidth={2}
+                strokeDasharray="6 4"
+                strokeLinecap="round"
+              />
+              {forecastIdx < n ? (
+                <circle cx={x(forecastIdx)} cy={y(up ? last.scope : 0)} r={4} className="fill-card stroke-primary" strokeWidth={2} />
+              ) : (
+                <text x={x(n - 1)} y={PAD.t + 10} textAnchor="end" className="fill-primary text-[10px] font-medium">
+                  Forecast {shortDay(forecastEnd!, data.today)} →
+                </text>
+              )}
+            </g>
+          )}
           {/* Scope (burnup) */}
           {up && data.actual.length > 1 && (
             <path d={scopePath} fill="none" className="stroke-amber-500" strokeWidth={2} strokeLinejoin="round" />

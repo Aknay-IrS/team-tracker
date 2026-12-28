@@ -20,6 +20,9 @@ import { DatePicker } from "@/components/projects/date-picker";
 import { prettyDay } from "@/components/projects/dates";
 import { saveCycle } from "@/app/actions/cycles";
 import { cn } from "@/lib/utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+const NONE = "__none";
 import { addDayKeys } from "./shared";
 
 type Taken = { id: string; name: string; startDate: string; endDate: string };
@@ -30,16 +33,22 @@ export function CycleDialog({
   defaultStart,
   nextName,
   taken,
+  releases = [],
+  defaultReleaseId = null,
   children,
   open: openProp,
   onOpenChange,
 }: {
   projectId: string;
   /** Editing a planned cycle; omitted to create one. */
-  cycle?: { id: string; name: string; startDate: string; weeks: 1 | 2 | 3 | 4; goal?: string | null };
+  cycle?: { id: string; name: string; startDate: string; weeks: 1 | 2 | 3 | 4; goal?: string | null; releaseId?: string | null };
   defaultStart: string;
   nextName: string;
   taken: Taken[];
+  /** Releases the sprint can belong to (not shipped). */
+  releases?: { id: string; name: string }[];
+  /** Release picked for a new sprint (creating it inside a release's planning). */
+  defaultReleaseId?: string | null;
   /** Trigger element; omit and pass `open`/`onOpenChange` to control it from outside (e.g. a menu item). */
   children?: React.ReactNode;
   open?: boolean;
@@ -57,6 +66,7 @@ export function CycleDialog({
     startDate: cycle?.startDate ?? defaultStart,
     weeks: cycle?.weeks ?? (2 as 1 | 2 | 3 | 4),
     goal: cycle?.goal ?? "",
+    releaseId: (cycle ? (cycle.releaseId ?? null) : defaultReleaseId) as string | null,
   });
   const [form, setForm] = useState(initial);
 
@@ -75,6 +85,7 @@ export function CycleDialog({
         startDate: form.startDate,
         weeks: form.weeks,
         goal: form.goal,
+        releaseId: form.releaseId,
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -114,6 +125,28 @@ export function CycleDialog({
                 autoFocus
               />
             </div>
+            {(releases.length > 0 || form.releaseId) && (
+              <div className="space-y-2">
+                <Label htmlFor="cy-release">Release</Label>
+                <Select value={form.releaseId ?? NONE} onValueChange={(v) => setForm((f) => ({ ...f, releaseId: v === NONE ? null : v }))}>
+                  <SelectTrigger id="cy-release" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {releases.map((r) => (
+                      <SelectItem key={r.id} value={r.id}>
+                        {r.name}
+                      </SelectItem>
+                    ))}
+                    {form.releaseId && !releases.some((r) => r.id === form.releaseId) && (
+                      <SelectItem value={form.releaseId}>Current release</SelectItem>
+                    )}
+                    <SelectItem value={NONE}>No release</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">Work planned into this sprint is part of this release.</p>
+              </div>
+            )}
             <div className="space-y-2">
               <Label id="cy-len">Length</Label>
               <div role="radiogroup" aria-labelledby="cy-len" className="grid grid-cols-4 gap-2">

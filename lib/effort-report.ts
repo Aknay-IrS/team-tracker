@@ -10,7 +10,7 @@ import { addTask, countedPoints, emptyTotals, loggedMinutesByTask, placeTasks, r
 import { loadBurndown, planCtx, projectUnit, type Burndown } from "./planning";
 import { dayKey } from "./periods";
 
-export type CycleOptionView = { id: string; name: string; status: CycleStatus; startDate: string; endDate: string };
+export type CycleOptionView = { id: string; name: string; status: CycleStatus; startDate: string; endDate: string; cancelledAt: Date | null };
 export type GroupRow = { id: string; label: string; key?: string; type?: TaskType; totals: EffortTotals };
 export type VelocityRow = { id: string; name: string; startDate: string; endDate: string; committed: number; done: number; loggedMinutes: number };
 export type OverrunRow = { id: string; key: string; title: string; type: TaskType; estimate: number; logged: number; ratio: number; assigneeName: string | null };
@@ -62,6 +62,7 @@ export async function buildEffortReport(
     status: c.status,
     startDate: c.startDate,
     endDate: c.endDate,
+    cancelledAt: c.cancelledAt,
   }));
 
   // Burndown: the requested cycle, else the active one, else the latest that has started.
@@ -108,7 +109,7 @@ export async function buildEffortReport(
   );
 
   // Velocity: the last 8 completed cycles.
-  const done = cycles.filter((c) => c.status === "completed").slice(-8);
+  const done = cycles.filter((c) => c.status === "completed" && !c.cancelledAt).slice(-8); // cancelled sprints say nothing about pace
   let velocity: VelocityRow[] = [];
   if (done.length) {
     const inCycles = oneOff.filter((t) => t.cycleId && done.some((c) => c.id === t.cycleId));

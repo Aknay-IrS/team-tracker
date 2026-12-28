@@ -3,11 +3,13 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
+  BanIcon,
   CheckCircle2Icon,
   ChevronRightIcon,
   InboxIcon,
   Loader2Icon,
   MoreHorizontalIcon,
+  PackageIcon,
   PencilIcon,
   PlayIcon,
   PlusIcon,
@@ -32,16 +34,20 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { LOZENGE } from "@/components/tasks/badges";
-import { completeCycle, deleteCycle, startCycle } from "@/app/actions/cycles";
-import type { BacklogData, CycleStats, CycleView, PlanTask } from "@/lib/planning";
+import { cancelSprint, completeCycle, deleteCycle, startCycle } from "@/app/actions/cycles";
+import type { BacklogData, CycleStats, CycleView, PlanTask, ReleaseLane } from "@/lib/planning";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
-import { FlagIcon, GaugeIcon, PresentationIcon, Settings2Icon } from "lucide-react";
+import { DeadlineBadge } from "./deadline-forecast";
+import { FlagIcon, GaugeIcon, GripVerticalIcon, PresentationIcon, Settings2Icon } from "lucide-react";
 import { RankedBacklog } from "./ranked-backlog";
 import { ScrumSettingsDialog, type ScrumSettingsView } from "./scrum-settings-dialog";
 import { SprintPlanningDialog } from "./sprint-planning-dialog";
 import { BurndownChart } from "./burndown-chart";
 import { CycleDialog } from "./cycle-dialog";
+import { ReleaseDialog } from "./release-dialog";
+import { nextReleaseName } from "@/lib/release-name";
+import { setDragItem, useDropTarget } from "./drop-target";
 import { PlanTaskRow, QuickAdd, type MoveTarget } from "./plan-task-row";
 import { ProgressBar, dayRange, diffDays, plural, pts } from "./shared";
 
@@ -50,6 +56,8 @@ export type BacklogScrum = {
   members: { id: string; name: string }[];
   canEditSettings: boolean;
   canRank: boolean;
+  /** Product Owner (or owner/admin when there's none): may cancel a running sprint. */
+  canCancel: boolean;
   productOwnerName: string | null;
   scrumMasterName: string | null;
 };
@@ -57,79 +65,58 @@ export type BacklogScrum = {
 export function BacklogView({
   projectId,
   canManage,
+  canManageReleases,
   data,
   scrum,
 }: {
   projectId: string;
   /** Can plan, start and complete sprints (owner, admin, Product Owner, Scrum Master). */
   canManage: boolean;
+  /** Can create releases (owner, admin). */
+  canManageReleases: boolean;
   data: BacklogData;
   scrum: BacklogScrum;
 }) {
-  const { active, planned, completed, backlog, today } = data;
+  const { active, planned, completed, backlog, today, release } = data;
+  const relId = release?.id ?? null;
+  const liveSprints = [...(active ? [active] : []), ...planned];
+  const otherReleases = data.releases.filter((r) => r.id !== relId);
   const targets: MoveTarget[] = [
-    ...(active ? [{ id: active.id, name: active.name, hint: "Active" }] : []),
-    ...planned.map((c) => ({ id: c.id, name: c.name, hint: dayRange(c.startDate, c.endDate, today) })),
-    { id: null, name: "Backlog" },
+    ...liveSprints.map((c) => ({
+      key: c.id,
+      name: c.name,
+      hint: c.status === "active" ? "Active" : dayRange(c.startDate, c.endDate, today),
+      place: { cycleId: c.id, releaseId: c.releaseId },
+    })),
+    ...(release ? [{ key: `rb:${release.id}`, name: `${release.name} backlog`, place: { cycleId: null, releaseId: release.id } }] : []),
+    ...otherReleases.map((r) => ({ key: `r:${r.id}`, name: r.name, hint: release ? "Other release" : "Release", place: { cycleId: null, releaseId: r.id } })),
+    { key: "top", name: "Top backlog", place: { cycleId: null, releaseId: null } },
   ];
-  const dialogProps = { projectId, defaultStart: data.defaultStart, nextName: data.nextName, taken: data.taken };
+  const dialogProps = {
+    projectId,
+    defaultStart: data.defaultStart,
+    nextName: data.nextName,
+    taken: data.taken,
+    releases: data.releases.map((r) => ({ id: r.id, name: r.name })),
+    defaultReleaseId: relId,
+  };
+  const backlogLabel = release ? `${release.name} backlog` : "the top backlog";
+  const backlogDrop = useDropTarget({ cycleId: null, releaseId: relId }, backlogLabel);
+  const shipped = release?.status === "released";
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-0.5">
-          <h2 className="text-base font-semibold tracking-tight">Sprints and backlog</h2>
-          <p className="text-xs text-muted-foreground">
-            Sprints run 1–4 weeks. Unfinished work rolls over when a sprint ends.
-            {scrum.productOwnerName && <> Product Owner: <span className="font-medium text-foreground">{scrum.productOwnerName}</span>.</>}
-            {scrum.scrumMasterName && <> Scrum Master: <span className="font-medium text-foreground">{scrum.scrumMasterName}</span>.</>}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {scrum.canEditSettings && (
-            <ScrumSettingsDialog projectId={projectId} settings={scrum.settings} members={scrum.members}>
-              <Button size="sm" variant="ghost">
-                <Settings2Icon /> Scrum settings
-              </Button>
-            </ScrumSettingsDialog>
-          )}
-          {canManage && (
-            <CycleDialog {...dialogProps}>
-              <Button size="sm" variant="outline">
-                <PlusIcon /> New sprint
-              </Button>
-            </CycleDialog>
-          )}
-        </div>
-      </div>
-
-      {scrum.settings.productGoal && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-primary/20 bg-primary/[0.04] px-4 py-3">
-          <FlagIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold tracking-wide text-primary uppercase">Product Goal</p>
-            <p className="text-sm whitespace-pre-wrap">{scrum.settings.productGoal}</p>
-          </div>
-        </div>
+  const sprintColumn = (
+    <div className="min-w-0 space-y-4">
+      {active && (
+        <ActiveCycle
+          cycle={active}
+          data={data}
+          canManage={canManage}
+          canCancel={scrum.canCancel}
+          projectId={projectId}
+          targets={targets}
+          next={planned[0]}
+        />
       )}
-
-      {active ? (
-        <ActiveCycle cycle={active} data={data} canManage={canManage} projectId={projectId} targets={targets} next={planned[0]} />
-      ) : (
-        <div className="rounded-lg border border-dashed bg-muted/30 px-4 py-3.5">
-          <div>
-            <p className="text-sm font-medium">No active sprint</p>
-            <p className="text-xs text-muted-foreground">
-              {planned.length
-                ? `${planned[0].name} is planned for ${dayRange(planned[0].startDate, planned[0].endDate, today)}. It starts automatically on its start date.`
-                : canManage
-                  ? "Plan a sprint, move tasks into it from the backlog, then start it."
-                  : "The project owner hasn't planned a sprint yet."}
-            </p>
-          </div>
-        </div>
-      )}
-
       {planned.map((c, i) => (
         <PlannedCycle
           key={c.id}
@@ -143,31 +130,21 @@ export function BacklogView({
           dialogProps={dialogProps}
         />
       ))}
-
-      <section aria-labelledby="backlog-h" className="overflow-hidden rounded-lg border bg-card">
-        <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted/40 px-4 py-2.5">
-          <InboxIcon className="size-4 text-muted-foreground" aria-hidden />
-          <h3 id="backlog-h" className="text-sm font-semibold">
-            Backlog
-          </h3>
-          <StatsLine stats={data.backlogStats} compact />
-          <span className="ml-auto text-[11px] text-muted-foreground">
-            {scrum.canRank ? "Highest priority first. Drag to reorder." : "Highest priority first."}
-          </span>
-        </header>
-        <RankedBacklog
-          key={backlog.map((t) => t.id).join(",")}
-          projectId={projectId}
-          tasks={backlog}
-          targets={targets}
-          canRank={scrum.canRank}
-          empty="Nothing waiting. New one-off tasks land here."
-        />
-        <div className="border-t">
-          <QuickAdd projectId={projectId} cycleId={null} label="the backlog" />
+      {release && !active && !planned.length && (
+        <div className="rounded-lg border border-dashed bg-muted/30 px-4 py-5 text-center">
+          <p className="text-sm font-medium">No sprint in {release.name} yet</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {canManage && !shipped ? "Create a sprint, then drag work into it from the release backlog." : "Sprints planned in this release show here."}
+          </p>
+          {canManage && !shipped && (
+            <CycleDialog {...dialogProps}>
+              <Button size="sm" variant="outline" className="mt-3">
+                <PlusIcon /> New sprint
+              </Button>
+            </CycleDialog>
+          )}
         </div>
-      </section>
-
+      )}
       {completed.length > 0 && (
         <details className="group rounded-lg border bg-card">
           <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
@@ -183,6 +160,7 @@ export function BacklogView({
                   {c.name}
                 </Link>
                 <span className="text-xs text-muted-foreground tabular-nums">{dayRange(c.startDate, c.endDate, today)}</span>
+                {c.cancelled && <span className={cn(LOZENGE, "bg-muted text-muted-foreground")}>Cancelled</span>}
                 <span className="ml-auto text-xs text-muted-foreground tabular-nums">
                   {pts(c.stats.donePoints)} · {plural(c.stats.doneCount, "task")} done
                 </span>
@@ -192,6 +170,185 @@ export function BacklogView({
         </details>
       )}
     </div>
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-0.5">
+          <h2 className="text-base font-semibold tracking-tight">{release ? `${release.name} planning` : "Backlog"}</h2>
+          <p className="max-w-3xl text-xs text-muted-foreground">
+            {release
+              ? "The release backlog is on the left. Plan it into this release's sprints on the right: drag items onto a sprint, or use a row's menu."
+              : "The top backlog holds open work not planned yet. Drag items onto a release on the right, or open a release to plan its sprints."}
+            {scrum.productOwnerName && <> Product Owner: <span className="font-medium text-foreground">{scrum.productOwnerName}</span>.</>}
+            {scrum.scrumMasterName && <> Scrum Master: <span className="font-medium text-foreground">{scrum.scrumMasterName}</span>.</>}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {scrum.canEditSettings && (
+            <ScrumSettingsDialog projectId={projectId} settings={scrum.settings} members={scrum.members}>
+              <Button size="sm" variant="ghost">
+                <Settings2Icon /> Scrum settings
+              </Button>
+            </ScrumSettingsDialog>
+          )}
+          {release
+            ? canManage &&
+              !shipped && (
+                <CycleDialog {...dialogProps}>
+                  <Button size="sm">
+                    <PlusIcon /> New sprint
+                  </Button>
+                </CycleDialog>
+              )
+            : canManageReleases && (
+                <ReleaseDialog projectId={projectId} suggestedName={nextReleaseName(data.releases.map((r) => r.name))}>
+                  <Button size="sm">
+                    <PlusIcon /> New release
+                  </Button>
+                </ReleaseDialog>
+              )}
+        </div>
+      </div>
+
+      {!release && scrum.settings.productGoal && (
+        <div className="flex items-start gap-2.5 rounded-lg border border-primary/20 bg-primary/[0.04] px-4 py-3">
+          <FlagIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold tracking-wide text-primary uppercase">Product Goal</p>
+            <p className="text-sm whitespace-pre-wrap">{scrum.settings.productGoal}</p>
+          </div>
+        </div>
+      )}
+
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <section
+          aria-labelledby="backlog-h"
+          {...backlogDrop.props}
+          className={cn("min-w-0 overflow-hidden rounded-lg border bg-card", backlogDrop.over && "ring-2 ring-primary")}
+          data-testid="backlog-column"
+        >
+          <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-muted/40 px-4 py-2.5">
+            <InboxIcon className="size-4 text-muted-foreground" aria-hidden />
+            <h3 id="backlog-h" className="text-sm font-semibold">
+              {release ? "Release backlog" : "Top backlog"}
+            </h3>
+            <StatsLine stats={data.backlogStats} compact />
+            <span className="ml-auto text-[11px] text-muted-foreground">
+              {scrum.canRank ? "Highest priority first. Drag to reorder or plan." : "Highest priority first."}
+            </span>
+          </header>
+          <RankedBacklog
+            key={backlog.map((t) => t.id).join(",")}
+            projectId={projectId}
+            tasks={backlog}
+            targets={targets}
+            canRank={scrum.canRank}
+            empty={release ? "Everything in this release is planned into a sprint." : "Nothing waiting. New work lands here."}
+          />
+          {!shipped && (
+            <div className="border-t">
+              <QuickAdd projectId={projectId} releaseId={relId} label={backlogLabel} />
+            </div>
+          )}
+        </section>
+
+        {release ? (
+          sprintColumn
+        ) : (
+          <div className="min-w-0 space-y-4">
+            <section aria-labelledby="releases-h" className="space-y-3">
+              <h3 id="releases-h" className="text-sm font-semibold">
+                Releases <span className="font-normal text-muted-foreground tabular-nums">{data.releases.length}</span>
+              </h3>
+              {data.releases.length === 0 ? (
+                <div className="rounded-lg border border-dashed bg-muted/30 px-4 py-5 text-center">
+                  <p className="text-sm font-medium">No release planned</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {canManageReleases ? "Create a release, then drag work onto it and plan its sprints." : "The project owner hasn't planned a release yet."}
+                  </p>
+                </div>
+              ) : (
+                data.releases.map((r) => <ReleaseLaneCard key={r.id} lane={r} projectId={projectId} today={today} />)
+              )}
+            </section>
+            {(active || planned.length > 0 || completed.length > 0) && (
+              <section aria-labelledby="loose-h" className="space-y-3">
+                <h3 id="loose-h" className="text-sm font-semibold">
+                  Sprints without a release
+                </h3>
+                <p className="-mt-2 text-xs text-muted-foreground">Edit a planned sprint to put it in a release.</p>
+                {sprintColumn}
+              </section>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A release in the Backlog's right column: drop work on it, open its planning, see its sprints. */
+function ReleaseLaneCard({ lane: r, projectId, today }: { lane: ReleaseLane; projectId: string; today: string }) {
+  const drop = useDropTarget({ cycleId: null, releaseId: r.id }, r.name);
+  const href = `/projects/${projectId}/releases/${r.id}`;
+  return (
+    <article
+      {...drop.props}
+      aria-labelledby={`rl-${r.id}`}
+      className={cn("space-y-2.5 rounded-lg border bg-card px-4 py-3.5 transition-shadow", drop.over && "ring-2 ring-primary")}
+      data-testid="release-lane"
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <PackageIcon className="size-4 text-muted-foreground" aria-hidden />
+        <h4 id={`rl-${r.id}`} className="text-sm font-semibold">
+          <Link href={href} className="hover:text-primary hover:underline">
+            {r.name}
+          </Link>
+        </h4>
+        <span className={cn(LOZENGE, r.status === "in_progress" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground ring-1 ring-inset ring-border")}>
+          {r.status === "in_progress" ? "In progress" : "Planned"}
+        </span>
+        {(r.startDate || r.releaseDate) && (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {r.startDate && r.releaseDate ? dayRange(r.startDate, r.releaseDate, today) : r.releaseDate ? `Ships ${dayRange(r.releaseDate, r.releaseDate, today)}` : `From ${dayRange(r.startDate!, r.startDate!, today)}`}
+          </span>
+        )}
+        <Button size="sm" variant="outline" className="ml-auto h-7 text-xs" asChild>
+          <Link href={href}>
+            Planning <ChevronRightIcon />
+          </Link>
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground tabular-nums">
+          {plural(r.items, "item")} · {r.doneItems} done · {r.donePoints} of {pts(r.points)}
+          {drop.pending && <Loader2Icon className="ml-2 inline size-3 animate-spin" aria-label="Moving" />}
+        </p>
+        {r.items > 0 && <DeadlineBadge f={r.forecast} />}
+      </div>
+      <ProgressBar value={r.donePoints} max={r.points} label={`${r.name} points done`} />
+      {r.sprints.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5 text-xs" aria-label={`Sprints in ${r.name}`}>
+          {r.sprints.map((s) => (
+            <li key={s.id}>
+              <Link
+                href={`/projects/${projectId}/sprints/${s.id}`}
+                className={cn(
+                  "inline-flex rounded-full border px-2 py-0.5 tabular-nums hover:bg-muted",
+                  s.status === "active" ? "border-primary/40 bg-primary/5 text-primary" : "text-muted-foreground",
+                )}
+              >
+                {s.name}
+                {s.status === "active" && " · active"}
+                {s.status === "completed" && " · done"}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
   );
 }
 
@@ -230,7 +387,22 @@ function TaskList({ tasks, targets, empty }: { tasks: PlanTask[]; targets: MoveT
   return (
     <ul className="divide-y">
       {tasks.map((t) => (
-        <PlanTaskRow key={t.id} task={t} targets={targets} />
+        <PlanTaskRow
+          key={t.id}
+          task={t}
+          targets={targets}
+          handle={
+            <span
+              draggable
+              onDragStart={(e) => setDragItem(e, { id: t.id, key: t.key, cycleId: t.cycleId, releaseId: t.releaseId })}
+              className="-ml-1 grid size-6 shrink-0 cursor-grab place-items-center rounded text-muted-foreground/60 hover:bg-muted"
+              title="Drag to another sprint or back to the backlog"
+              aria-hidden
+            >
+              <GripVerticalIcon className="size-3.5" />
+            </span>
+          }
+        />
       ))}
     </ul>
   );
@@ -248,6 +420,7 @@ function ActiveCycle({
   cycle,
   data,
   canManage,
+  canCancel,
   projectId,
   targets,
   next,
@@ -255,14 +428,21 @@ function ActiveCycle({
   cycle: CycleView;
   data: BacklogData;
   canManage: boolean;
+  canCancel: boolean;
   projectId: string;
   targets: MoveTarget[];
   next?: CycleView;
 }) {
   const left = daysLeftLabel(cycle.startDate, cycle.endDate, data.today);
   const s = cycle.stats;
+  const drop = useDropTarget({ cycleId: cycle.id, releaseId: cycle.releaseId }, cycle.name);
   return (
-    <section aria-labelledby={`cy-${cycle.id}`} className="overflow-hidden rounded-lg border bg-card shadow-xs">
+    <section
+      aria-labelledby={`cy-${cycle.id}`}
+      {...drop.props}
+      data-testid="sprint-card"
+      className={cn("overflow-hidden rounded-lg border bg-card shadow-xs", drop.over && "ring-2 ring-primary")}
+    >
       <header className="space-y-3 border-b px-4 py-3.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h3 id={`cy-${cycle.id}`} className="text-[15px] font-semibold">
@@ -274,6 +454,7 @@ function ActiveCycle({
           <span className="ml-auto flex flex-wrap gap-1.5">
             <SprintLinks cycle={cycle} projectId={projectId} canManage={canManage} />
             {canManage && <CompleteButton cycle={cycle} next={next} />}
+            {canCancel && <CancelButton cycle={cycle} />}
           </span>
         </div>
         {cycle.goal && <SprintGoalLine goal={cycle.goal} />}
@@ -282,19 +463,17 @@ function ActiveCycle({
           <ProgressBar value={s.donePoints} max={s.points} label={`${cycle.name} points done`} />
         </div>
       </header>
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-        <div className="min-w-0">
-          <TaskList tasks={cycle.tasks} targets={targets} empty="No tasks in this sprint yet. Move some in from the backlog." />
-          <div className="border-t">
-            <QuickAdd projectId={projectId} cycleId={cycle.id} label={cycle.name} />
-          </div>
+      <div className="min-w-0">
+        <TaskList tasks={cycle.tasks} targets={targets} empty="No tasks in this sprint yet. Drag some in from the backlog." />
+        <div className="border-t">
+          <QuickAdd projectId={projectId} cycleId={cycle.id} label={cycle.name} />
         </div>
-        {data.burndown && (
-          <div className="min-w-0 border-t bg-muted/20 p-4 lg:border-t-0 lg:border-l">
-            <BurndownChart data={data.burndown} />
-          </div>
-        )}
       </div>
+      {data.burndown && (
+        <div className="min-w-0 border-t bg-muted/20 p-4">
+          <BurndownChart data={data.burndown} />
+        </div>
+      )}
     </section>
   );
 }
@@ -304,7 +483,7 @@ function CompleteButton({ cycle, next }: { cycle: CycleView; next?: CycleView })
   const [pending, start] = useTransition();
   const unfinished = cycle.tasks.filter((t) => t.status !== "done");
   const done = cycle.tasks.length - unfinished.length;
-  const dest = next ? next.name : "the backlog";
+  const dest = next ? next.name : cycle.releaseId ? "the release backlog" : "the backlog";
 
   function run() {
     start(async () => {
@@ -371,6 +550,52 @@ function CompleteButton({ cycle, next }: { cycle: CycleView; next?: CycleView })
   );
 }
 
+/** Scrum Guide: the Product Owner may cancel a sprint whose goal has become obsolete. */
+function CancelButton({ cycle }: { cycle: CycleView }) {
+  const [open, setOpen] = useState(false);
+  const [pending, start] = useTransition();
+  const unfinished = cycle.tasks.filter((t) => t.status !== "done").length;
+  return (
+    <>
+      <Button size="sm" variant="ghost" className="h-7 text-muted-foreground" onClick={() => setOpen(true)}>
+        <BanIcon /> Cancel sprint
+      </Button>
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel {cycle.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Cancel a sprint only when its goal no longer makes sense. {plural(unfinished, "unfinished item")} go back to the{" "}
+              {cycle.releaseId ? "release " : ""}backlog. Finished work stays recorded, and the sprint won&apos;t count towards velocity.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Keep sprint</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={pending}
+              className="bg-destructive text-white hover:bg-destructive/90"
+              onClick={(e) => {
+                e.preventDefault();
+                start(async () => {
+                  const res = await cancelSprint(cycle.id);
+                  if (!res.ok) toast.error(res.error);
+                  else {
+                    toast.success(`${cycle.name} cancelled`);
+                    setOpen(false);
+                  }
+                });
+              }}
+            >
+              {pending && <Loader2Icon className="animate-spin" />}
+              Cancel sprint
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
 function StartButton({ cycle, disabled }: { cycle: CycleView; disabled?: boolean }) {
   const [pending, start] = useTransition();
   return (
@@ -417,6 +642,7 @@ function PlannedCycle({
   const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
   const bodyId = `cy-body-${cycle.id}`;
+  const drop = useDropTarget({ cycleId: cycle.id, releaseId: cycle.releaseId }, cycle.name);
 
   function remove() {
     start(async () => {
@@ -428,7 +654,12 @@ function PlannedCycle({
   }
 
   return (
-    <section aria-labelledby={`cy-${cycle.id}`} className="overflow-hidden rounded-lg border bg-card">
+    <section
+      aria-labelledby={`cy-${cycle.id}`}
+      {...drop.props}
+      data-testid="sprint-card"
+      className={cn("overflow-hidden rounded-lg border bg-card", drop.over && "ring-2 ring-primary")}
+    >
       <header className={cn("flex items-center gap-2 py-1.5 pr-2 pl-2", open && "border-b")}>
         <button
           type="button"
@@ -489,7 +720,7 @@ function PlannedCycle({
                   <AlertDialogTitle>Delete {cycle.name}?</AlertDialogTitle>
                   <AlertDialogDescription>
                     {cycle.tasks.length
-                      ? `Its ${plural(cycle.tasks.length, "task")} go back to the backlog. The tasks themselves are kept.`
+                      ? `Its ${plural(cycle.tasks.length, "task")} go back to the ${cycle.releaseId ? "release " : ""}backlog. The tasks themselves are kept.`
                       : "It has no tasks."}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
@@ -513,7 +744,7 @@ function PlannedCycle({
         <div className="flex gap-1.5 border-b px-3 py-1.5 sm:hidden">
           <SprintLinks cycle={cycle} projectId={projectId} canManage={canManage} />
         </div>
-        <TaskList tasks={cycle.tasks} targets={targets} empty="No tasks yet. Move tasks here from the backlog or add one below." />
+        <TaskList tasks={cycle.tasks} targets={targets} empty="No tasks yet. Drag work here from the backlog or add one below." />
         <div className="border-t">
           <QuickAdd projectId={projectId} cycleId={cycle.id} label={cycle.name} />
         </div>

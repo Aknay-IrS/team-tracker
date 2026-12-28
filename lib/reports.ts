@@ -956,3 +956,62 @@ ${
   ].join("\n");
   return { subject: `Weekly report: ${r.project.name} (${range})`, html, text };
 }
+
+/* ─── Sprint impediments ──────────────────────────────────────────────────── */
+
+export type Impediment = {
+  id: string;
+  key: string;
+  title: string;
+  /** Blocked by hand, or waiting on unfinished work. */
+  reason: "blocked" | "waiting";
+  /** Days in this state (blocked: since the last status change; waiting: since the dependency was added). */
+  days: number;
+  assigneeName: string | null;
+  /** Unfinished items this waits on that the viewer can see. */
+  waitingOn: { key: string; title: string }[];
+  hiddenWaiting: number;
+};
+
+/**
+ * What stands in the sprint's way: open items marked Blocked, and open items waiting on unfinished
+ * dependencies. `scope` is the sprint's items and their children; `visible` every task the viewer can see.
+ */
+export async function loadImpediments(scope: TaskView[], visible: TaskView[], today: string, tz: string): Promise<Impediment[]> {
+  const open = scope.filter((t) => t.status !== "done" && !t.paused);
+  if (!open.length) return [];
+  const ids = open.map((t) => t.id);
+  const [last, deps] = await Promise.all([
+    lastStatusChange(open.filter((t) => t.status === "blocked").map((t) => t.id)),
+    db
+      .select({ taskId: schema.taskDependencies.taskId, dependsOnId: schema.taskDependencies.dependsOnId, at: schema.taskDependencies.createdAt, status: schema.tasks.status })
+      .from(schema.taskDependencies)
+      .innerJoin(schema.tasks, eq(schema.tasks.id, schema.taskDependencies.dependsOnId))
+      .where(and(inArray(schema.taskDependencies.taskId, ids), ne(schema.tasks.status, "done"))),
+  ]);
+  const byId = new Map(visible.map((t) => [t.id, t]));
+  const waits = new Map<string, { ids: string[]; since: Date }>();
+  for (const d of deps) {
+    const w = waits.get(d.taskId) ?? { ids: [], since: d.at };
+    w.ids.push(d.dependsOnId);
+    if (d.at < w.since) w.since = d.at;
+    waits.set(d.taskId, w);
+  }
+  const out: Impediment[] = [];
+  for (const t of open) {
+    const w = waits.get(t.id);
+    if (t.status !== "blocked" && !w) continue;
+    const seen = (w?.ids ?? []).map((id) => byId.get(id)).filter((x): x is TaskView => Boolean(x));
+    out.push({
+      id: t.id,
+      key: t.key,
+      title: t.title,
+      reason: t.status === "blocked" ? "blocked" : "waiting",
+      days: Math.max(0, daysBetween(dayKey(t.status === "blocked" ? (last.get(t.id) ?? t.updatedAt) : w!.since, tz), today)),
+      assigneeName: t.assigneeName,
+      waitingOn: seen.map((x) => ({ key: x.key, title: x.title })),
+      hiddenWaiting: (w?.ids.length ?? 0) - seen.length,
+    });
+  }
+  return out.sort((a, b) => (a.reason === b.reason ? b.days - a.days : a.reason === "blocked" ? -1 : 1));
+}

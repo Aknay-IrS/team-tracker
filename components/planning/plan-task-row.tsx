@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { ArrowRightIcon, CheckIcon, ClockIcon, InboxIcon, Loader2Icon, MoreHorizontalIcon, PlusIcon, RulerIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, ClockIcon, InboxIcon, Loader2Icon, MoreHorizontalIcon, PackageIcon, PlusIcon, RulerIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -22,9 +22,10 @@ import { PersonAvatar } from "@/components/projects/project-bits";
 import { LogTimeDialog } from "@/components/tasks/log-time-dialog";
 import { useOpenTask } from "@/components/task-panel/use-open-task";
 import { planTask } from "@/app/actions/cycles";
+import { runPlace } from "./drop-target";
 import { createItem } from "@/app/actions/items";
 import { STATUS_LABEL } from "@/lib/constants";
-import type { PlanTask } from "@/lib/planning";
+import type { Place, PlanTask } from "@/lib/planning";
 import { POINT_SCALE, pointsOf, isEstimatedInPoints, TASK_TYPE_LABEL } from "@/lib/effort";
 import type { TaskType } from "@/lib/db/schema";
 import { PointsChip, TaskTypeIcon } from "@/components/tasks/type-icon";
@@ -32,7 +33,8 @@ import { cn } from "@/lib/utils";
 
 const QUICK_POINTS = [1, 2, 3, 5, 8] as const;
 
-export type MoveTarget = { id: string | null; name: string; hint?: string };
+/** A place a row can be moved to: a sprint, a release's backlog, or the top backlog. */
+export type MoveTarget = { key: string; name: string; hint?: string; place: Place };
 
 /** One task in a cycle / the backlog: key, type, title (opens the panel), status, points, assignee, move menu. */
 export function PlanTaskRow({
@@ -52,7 +54,7 @@ export function PlanTaskRow({
   const { open } = useOpenTask();
   const done = task.status === "done";
 
-  function plan(patch: { cycleId?: string | null; points?: number | null }, success: string) {
+  function plan(patch: { points?: number | null }, success: string) {
     start(async () => {
       const res = await planTask({ taskId: task.id, ...patch });
       if (!res.ok) toast.error(res.error);
@@ -60,7 +62,15 @@ export function PlanTaskRow({
     });
   }
 
-  const moveTo = targets.filter((t) => t.id !== task.cycleId);
+  function moveTo(t: MoveTarget) {
+    start(async () => {
+      await runPlace({ taskId: task.id, key: task.key, ...t.place }, t.name);
+    });
+  }
+
+  // Where the row is now: its sprint, or (outside a sprint) its release's backlog.
+  const here = (t: MoveTarget) => (t.place.cycleId ? t.place.cycleId === task.cycleId : !task.cycleId && t.place.releaseId === task.releaseId);
+  const moveTargets = targets.filter((t) => !here(t));
 
   return (
     <li
@@ -114,12 +124,9 @@ export function PlanTaskRow({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-52">
           <DropdownMenuLabel className="text-xs text-muted-foreground">Move to</DropdownMenuLabel>
-          {moveTo.map((t) => (
-            <DropdownMenuItem
-              key={t.id ?? "backlog"}
-              onSelect={() => plan({ cycleId: t.id }, `Moved ${task.key} to ${t.name}`)}
-            >
-              {t.id ? <ArrowRightIcon /> : <InboxIcon />}
+          {moveTargets.map((t) => (
+            <DropdownMenuItem key={t.key} onSelect={() => moveTo(t)}>
+              {t.place.cycleId ? <ArrowRightIcon /> : t.place.releaseId ? <PackageIcon /> : <InboxIcon />}
               <span className="min-w-0 flex-1 truncate">{t.name}</span>
               {t.hint && <span className="text-xs text-muted-foreground">{t.hint}</span>}
             </DropdownMenuItem>

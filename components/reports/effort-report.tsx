@@ -111,7 +111,7 @@ export function EffortReportView({ report, projects }: { report: EffortReport; p
         </div>
       ) : (
         <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-          Burndown and burnup charts appear once this project has a sprint that has started. Plan one on the project&apos;s Backlog &amp; sprints tab.
+          Burndown and burnup charts appear once this project has a sprint that has started. Plan one inside a release, from the project&apos;s Backlog.
         </p>
       )}
 

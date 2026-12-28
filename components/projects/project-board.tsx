@@ -37,12 +37,15 @@ import {
   ArrowUpToLineIcon,
   CalendarIcon,
   ClockIcon,
+  GaugeIcon,
   GripVerticalIcon,
   MoreHorizontalIcon,
   PlusIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -62,7 +65,7 @@ import {
   type LabelChip,
 } from "@/components/tasks/badges";
 import { useOpenTask } from "@/components/task-panel/use-open-task";
-import { getBoardData, moveTask, type BoardData, type BoardStatus, type TaskMeta } from "@/app/actions/board";
+import { setWipLimit, getBoardData, moveTask, type BoardData, type BoardStatus, type TaskMeta } from "@/app/actions/board";
 import { STATUSES, STATUS_LABEL } from "@/lib/constants";
 import type { Member, TaskView } from "@/lib/data";
 import type { TaskStatus } from "@/lib/db/schema";
@@ -394,6 +397,12 @@ export function ProjectBoard({
           <BoardColumn
             key={col.id}
             column={col}
+            wip={board?.wip?.[col.id] ?? null}
+            wipControl={
+              board?.canManage && col.category !== "done" ? (
+                <WipLimitButton projectId={projectId} columnKey={col.id} columnName={col.name} wip={board?.wip?.[col.id] ?? null} onSaved={() => getBoardData(projectId).then((r) => r.ok && setBoard(r))} />
+              ) : null
+            }
             ids={items[col.id] ?? []}
             wide={wide}
             byId={byId}
@@ -437,6 +446,8 @@ export function ProjectBoard({
 
 function BoardColumn({
   column,
+  wip,
+  wipControl,
   ids,
   wide,
   byId,
@@ -449,6 +460,9 @@ function BoardColumn({
   addTask,
 }: {
   column: Column;
+  /** Work-in-progress limit, if set. */
+  wip: number | null;
+  wipControl: React.ReactNode;
   ids: string[];
   wide: boolean;
   byId: Map<string, TaskView>;
@@ -478,13 +492,28 @@ function BoardColumn({
           <h3 id={headingId} className="truncate text-[13px] font-semibold" title={column.name}>
             {column.name}
           </h3>
-          <span className="text-xs font-medium text-muted-foreground tabular-nums">
+          <span
+            className={cn(
+              "text-xs font-medium tabular-nums",
+              wip !== null && ids.length > wip ? "rounded-[4px] bg-destructive/12 px-1.5 text-destructive" : "text-muted-foreground",
+            )}
+            title={wip !== null ? `Work in progress limit: ${wip}` : undefined}
+            data-testid="wip-count"
+          >
             <span className="sr-only">(</span>
             {ids.length}
-            <span className="sr-only"> task{ids.length === 1 ? "" : "s"})</span>
+            {wip !== null && <>/{wip}</>}
+            <span className="sr-only">
+              {" "}
+              task{ids.length === 1 ? "" : "s"}
+              {wip !== null && `, limit ${wip}${ids.length > wip ? ", over the limit" : ""}`})
+            </span>
           </span>
         </div>
-        {addTask}
+        <div className="flex items-center">
+          {wipControl}
+          {addTask}
+        </div>
       </header>
       <SortableContext id={column.id} items={ids} strategy={verticalListSortingStrategy}>
         <ul ref={setNodeRef} className="flex min-h-28 flex-1 flex-col gap-2 px-2 pb-2">
@@ -711,5 +740,88 @@ function CardBody({
         <PersonAvatar name={task.assigneeName} className="ml-auto" />
       </div>
     </article>
+  );
+}
+
+/** Owner/admin: set or clear a column's work-in-progress limit. */
+function WipLimitButton({
+  projectId,
+  columnKey,
+  columnName,
+  wip,
+  onSaved,
+}: {
+  projectId: string;
+  columnKey: string;
+  columnName: string;
+  wip: number | null;
+  onSaved: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(wip ? String(wip) : "");
+  const [pending, start] = useTransition();
+  function save(next: number | null) {
+    start(async () => {
+      const res = await setWipLimit(projectId, columnKey, next);
+      if (!res.ok) return void toast.error(res.error);
+      toast.success(next === null ? `${columnName}: no limit` : `${columnName}: limit ${next}`);
+      setOpen(false);
+      onSaved();
+    });
+  }
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (o) setValue(wip ? String(wip) : "");
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7 text-muted-foreground hover:bg-background hover:text-foreground"
+          aria-label={`Work in progress limit for ${columnName}`}
+        >
+          <GaugeIcon className="size-3.5" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-60 space-y-2 p-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            save(value.trim() ? Number(value) : null);
+          }}
+          className="space-y-2"
+        >
+          <label htmlFor={`wip-${columnKey}`} className="text-xs font-medium">
+            Work in progress limit
+          </label>
+          <Input
+            id={`wip-${columnKey}`}
+            type="number"
+            min={1}
+            max={99}
+            inputMode="numeric"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder="No limit"
+            className="h-8"
+          />
+          <p className="text-[11px] text-muted-foreground">The column turns red when it holds more than this.</p>
+          <div className="flex justify-end gap-1.5">
+            {wip !== null && (
+              <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => save(null)}>
+                Remove
+              </Button>
+            )}
+            <Button type="submit" size="sm" disabled={pending}>
+              Save
+            </Button>
+          </div>
+        </form>
+      </PopoverContent>
+    </Popover>
   );
 }

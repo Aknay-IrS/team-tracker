@@ -222,7 +222,7 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
               )}
               {has("backlog") && (
                 <TabsTrigger value="backlog" className={TAB_CLASS}>
-                  Backlog &amp; sprints
+                  Backlog
                 </TabsTrigger>
               )}
               {has("releases") && (

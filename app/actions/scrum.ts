@@ -35,6 +35,7 @@ async function isMember(projectId: string, userId: string) {
 /* ─── Project Scrum settings ──────────────────────────────────────────────── */
 
 const SettingsInput = z.object({
+  enforceDod: z.boolean().optional(),
   projectId: Id,
   productGoal: z.string().trim().max(1000, "Keep the Product Goal under 1,000 characters."),
   definitionOfDone: z.string().max(4000, "The Definition of Done is too long."),
@@ -68,6 +69,7 @@ export async function saveScrumSettings(input: ScrumSettingsInput): Promise<Acti
       definitionOfDone: dod ? encrypt(dod, scrumCtx.dod(s.projectId)) : null,
       productOwnerId: s.productOwnerId,
       scrumMasterId: s.scrumMasterId,
+      ...(s.enforceDod !== undefined ? { enforceDod: s.enforceDod } : {}),
       updatedAt: new Date(),
     })
     .where(eq(schema.projects.id, s.projectId));
@@ -105,6 +107,8 @@ export async function setSprintGoal(cycleId: string, goal: string): Promise<Acti
   const c = await loadCycle(cycleId);
   if (!c || !(await canAccessProject(user, c.projectId))) return fail("Sprint not found.");
   if (!(await canRunSprints(user, c.projectId))) return fail(RUN);
+  // Scrum Guide: the Sprint Goal is fixed once the sprint starts. If it becomes obsolete, the Product Owner cancels the sprint.
+  if (c.status !== "planned") return fail("The sprint goal is fixed once the sprint starts. If it no longer makes sense, the Product Owner can cancel the sprint.");
   await db
     .update(schema.cycles)
     .set({ goal: text.data ? encrypt(text.data, scrumCtx.sprintGoal(c.id)) : null })

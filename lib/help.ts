@@ -181,21 +181,47 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           ],
         },
         {
-          title: "Backlog and sprints",
+          title: "Backlog, releases and sprints",
           points: [
-            "A sprint is a 1- or 2-week block of planned work. The owner or an admin creates sprints with New sprint and starts one with Start sprint. Only one can be active at a time.",
-            "The Backlog is every unfinished one-off task that isn't in a sprint. Use a task's Move to menu to put it in a sprint or back in the backlog.",
-            "Give tasks story points from a task's ••• menu or its panel. The active sprint shows points done and days left.",
-            "Log time straight from a task's ••• menu (Log time), without opening it.",
-            "Points count once, at the highest level that has them: a 5-point story already covers its tasks, so points on those tasks aren't added again.",
-            "Complete sprint moves unfinished tasks into the next planned sprint, or back to the backlog if there isn't one. Sprints whose end date has passed are completed automatically each morning, and the next planned sprint starts.",
+            "On the project's Backlog, the top backlog on the left holds open work not planned yet; the releases on the right are what you plan into. Drag an item onto a release, or use its ••• menu → Move to.",
+            "Open a release (its name, or Planning) to plan it. Its Planning tab shows the release backlog on the left and the release's sprints on the right. New sprint creates a sprint inside the release; drag items from the release backlog onto a sprint.",
+            "An item in a sprint is in that sprint's release. Moving it back to the release backlog keeps it in the release; moving it to the top backlog takes it out.",
+            "A release also has Overview (progress, burnup, release notes) and Taskboard. A sprint has Overview (report and burndown), Taskboard, and Review & retro.",
+            "Sprints run 1 to 4 weeks; only one can be active at a time. Complete sprint moves unfinished work into the release's next planned sprint, or back to the release backlog if there isn't one. Sprints past their end date complete automatically each morning, and the next planned sprint starts.",
+            "Older sprints that aren't in a release show on the Backlog under Sprints without a release. Edit a planned one to put it in a release.",
+            "Give tasks story points from a task's ••• menu or its panel. Points count once, at the highest level that has them. Log time straight from the ••• menu.",
             "The burndown chart shows the work remaining each day against an ideal straight line, in story points or hours (the owner or an admin picks which in Reports → Effort and burndown).",
+          ],
+        },
+        {
+          title: "Scrum rules the app keeps",
+          points: [
+            "The sprint goal can be changed only while the sprint is planned. Once it starts the goal is fixed; if it no longer makes sense, the Product Owner can cancel the sprint (Cancel on the running sprint). Unfinished work goes back to the release backlog, and a cancelled sprint doesn't count towards velocity.",
+            "Adding an item to a sprint that is already running asks first (Add anyway), since that changes the team's commitment.",
+            "Turn on Done means Done in Scrum settings to stop items moving to Done until every Definition of Done check is ticked.",
+            "On a board, the owner or an admin can set a work-in-progress limit per column (gauge icon). The count turns red when a column holds more than its limit.",
+          ],
+        },
+        {
+          title: "Taskboard and impediments",
+          points: [
+            "A release or sprint Taskboard has one row per item (story, bug, task), with its tasks and sub-tasks as cards across the status columns. Drag cards between columns; workflow rules still apply. Add a task to a row in place, collapse rows, or hide finished rows.",
+            "The sprint Overview lists impediments: items marked Blocked and items waiting on unfinished work, with who has them and for how many days.",
+            "It also shows load vs capacity: estimated hours assigned to each person against the hours they have this sprint (from Capacity in sprint planning). Over capacity shows in red with a warning icon.",
+          ],
+        },
+        {
+          title: "Forecasts, burnup and timelines",
+          points: [
+            "Forecasts use the team's pace: the average points finished in the last 3 sprints. Each release shows On track, At risk (within 3 days of its date), Late, or No forecast yet if no sprint has finished.",
+            "A release's Overview shows the forecast with its burnup and burndown. Reports → Effort and burndown shows the project burnup from start to target date, with the forecast as a dashed line and the due date marked, plus points done per person per sprint.",
+            "Reports → Timeline of all projects puts every project, its releases and its sprints on one time line, with a Today line and the forecast past any date that will be missed.",
           ],
         },
         {
           title: "Scrum",
           points: [
-            "Scrum settings (on Backlog & sprints, for the owner or an admin) sets the Product Owner, the Scrum Master, the Product Goal and the Definition of Done.",
+            "Scrum settings (on the Backlog, for the owner or an admin) sets the Product Owner, the Scrum Master, the Product Goal and the Definition of Done.",
             "The backlog is in priority order. The Product Owner (or the owner or an admin) drags rows by the handle to reorder them, or focuses the handle and uses the arrow keys.",
             "Sprints run 1–4 weeks and can have a sprint goal. The Product Owner and Scrum Master can plan, start and complete sprints, as well as the owner and admins.",
             "Plan on a sprint shows the team's recent velocity, each person's days off and focus hours, and warns when the sprint holds more than the team usually finishes.",
@@ -215,7 +241,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
         {
           title: "Agile menu and creating work where you are",
           points: [
-            "The Agile group in the sidebar lists the projects you're on. Open one to jump to its Board, Backlog and sprints, Releases, Epics, Bugs, Goals or Members, and to its current sprints and releases.",
+            "The Agile group in the sidebar lists the projects you're on. Open one to jump to its Board, Backlog, Releases, Epics, Bugs, Goals or Members, and to its current releases with their current sprints.",
             "Create work where you stand: the backlog and every sprint have an add box with a kind picker (story, task, bug, epic). A release has New item. An epic has Story, Task and Bug. A story or task's panel has Add under this, under Type and effort.",
             "Members lists who is on the project, added by hand or through a group. Only people on a project can see it and everything in it; admins see every project. The owner or an admin adds and removes people and groups there.",
             "Sections (owner or admin) switches a project's sections off, or shows a section only to some groups or people, or hides it from some.",

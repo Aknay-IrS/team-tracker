@@ -7,6 +7,7 @@ import { rankBacklog } from "@/app/actions/scrum";
 import type { PlanTask } from "@/lib/planning";
 import { cn } from "@/lib/utils";
 import { PlanTaskRow, type MoveTarget } from "./plan-task-row";
+import { setDragItem } from "./drop-target";
 
 /**
  * The product backlog in priority order. With `canRank`, drag a row by its handle,
@@ -93,8 +94,7 @@ export function RankedBacklog({
                     draggable
                     onDragStart={(e) => {
                       setDragId(t.id);
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData("text/plain", t.key);
+                      setDragItem(e, { id: t.id, key: t.key, cycleId: null, releaseId: t.releaseId });
                     }}
                     onDragEnd={() => {
                       setDragId(null);
@@ -114,7 +114,15 @@ export function RankedBacklog({
                     <GripVerticalIcon className="size-3.5" aria-hidden />
                   </button>
                 ) : (
-                  <span className="w-5" aria-hidden />
+                  <span
+                    draggable
+                    onDragStart={(e) => setDragItem(e, { id: t.id, key: t.key, cycleId: null, releaseId: t.releaseId })}
+                    className="-ml-1 grid size-6 cursor-grab place-items-center rounded text-muted-foreground/60 hover:bg-muted"
+                    title="Drag onto a release or sprint"
+                    aria-hidden
+                  >
+                    <GripVerticalIcon className="size-3.5" />
+                  </span>
                 )}
                 <span className="w-4 text-right text-[11px] text-muted-foreground tabular-nums" aria-hidden>
                   {i + 1}

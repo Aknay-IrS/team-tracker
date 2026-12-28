@@ -26,7 +26,8 @@ export type AgileProject = {
   color: string;
   sections: { key: string; label: string }[];
   sprints: { id: string; name: string }[];
-  releases: { id: string; name: string }[];
+  /** Current releases (Tuleap: the last five), each with its current sprints. */
+  releases: { id: string; name: string; sprints: { id: string; name: string }[] }[];
 };
 
 /**
@@ -99,12 +100,26 @@ function ProjectItem({ project: p, pathname, tab }: { project: AgileProject; pat
           ))}
           {p.releases.map((r) => (
             <SidebarMenuSubItem key={r.id}>
-              <SidebarMenuSubButton asChild size="sm">
-                <Link href={`${base}?tab=releases`} title={`Current release: ${r.name}`}>
+              <SidebarMenuSubButton asChild size="sm" isActive={pathname === `${base}/releases/${r.id}`}>
+                <Link href={`${base}/releases/${r.id}`} title={`Current release: ${r.name}`}>
                   <PackageIcon />
                   <span className="truncate">{r.name}</span>
                 </Link>
               </SidebarMenuSubButton>
+              {r.sprints.length > 0 && (
+                <ul className="mt-0.5 ml-4 space-y-0.5 border-l border-sidebar-border pl-2">
+                  {r.sprints.map((s) => (
+                    <li key={s.id}>
+                      <SidebarMenuSubButton asChild size="sm" isActive={pathname === `${base}/sprints/${s.id}`}>
+                        <Link href={`${base}/sprints/${s.id}`} title={`Current sprint: ${s.name}`}>
+                          <IterationCwIcon />
+                          <span className="truncate">{s.name}</span>
+                        </Link>
+                      </SidebarMenuSubButton>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </SidebarMenuSubItem>
           ))}
           {p.sprints.map((s) => (

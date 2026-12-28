@@ -1,11 +1,12 @@
 import "server-only";
-import { and, asc, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db, schema } from "./db";
 import { decrypt, decryptOpt } from "./crypto";
 import type { CurrentUser } from "./auth";
-import type { BurndownUnit, CycleStatus, GoalStatus, Priority, TaskSize, TaskStatus, TaskType } from "./db/schema";
+import type { BurndownUnit, CycleStatus, GoalStatus, Priority, ReleaseStatus, TaskSize, TaskStatus, TaskType } from "./db/schema";
 import { isEstimatedInPoints, pointsOf } from "./effort";
-import { placeTasks } from "./effort-data";
+import { openWork, paceOf, placeTasks } from "./effort-data";
+import { timelineForecast, type TimelineForecast } from "./timeline";
 import { listTasks, type TaskView } from "./data";
 import { decodeActivityData, recordActivity } from "./activity";
 import { addDays, currentPeriods, dayKey, parseDay } from "./periods";
@@ -65,9 +66,36 @@ export type CycleView = {
   /** 1–4 (derived from the dates, rounded to the nearest week). */
   weeks: 1 | 2 | 3 | 4;
   goal: string | null;
+  /** The release this sprint belongs to, or null. */
+  releaseId: string | null;
+  /** Cancelled by the Product Owner (Scrum Guide). */
+  cancelled: boolean;
   tasks: PlanTask[];
   stats: CycleStats;
 };
+
+/** A release as the Backlog's right-hand column shows it (Tuleap: planned releases on the right). */
+export type ReleaseLane = {
+  id: string;
+  name: string;
+  status: ReleaseStatus;
+  startDate: string | null;
+  releaseDate: string | null;
+  items: number;
+  points: number;
+  donePoints: number;
+  doneItems: number;
+  /** Its sprints, earliest first. */
+  sprints: { id: string; name: string; status: CycleStatus; startDate: string; endDate: string; items: number }[];
+  /** Open work at the team's pace, against the release date. */
+  forecast: TimelineForecast;
+};
+
+/** Where a backlog row can be sent: a sprint, a release's backlog, or the top backlog. */
+export type Place = { cycleId: string | null; releaseId: string | null };
+
+/** Which backlog is being planned: the project's top backlog, or one release's planning. */
+export type BacklogScope = { kind: "top" } | { kind: "release"; releaseId: string };
 
 export type BurndownPoint = {
   day: string;
@@ -91,6 +119,11 @@ export type Burndown = {
 };
 
 export type BacklogData = {
+  scope: BacklogScope;
+  /** The release being planned (release scope only). */
+  release: { id: string; name: string; status: ReleaseStatus; startDate: string | null; releaseDate: string | null } | null;
+  /** Releases not yet shipped, for the right-hand column and the Move to menu. */
+  releases: ReleaseLane[];
   today: string;
   active: CycleView | null;
   planned: CycleView[];
@@ -410,14 +443,36 @@ export function safeDecrypt(v: string, context: string) {
   }
 }
 
-export async function loadBacklog(user: CurrentUser, projectId: string): Promise<BacklogData> {
+/** The release an item is in: its own, or the nearest parent's (an epic's stories come along). */
+export function releaseOfTask<T extends { id: string; releaseId: string | null; parentId: string | null }>(t: T, byId: Map<string, T>) {
+  let cur: T | undefined = t;
+  for (let hops = 0; cur && hops < 10; hops++) {
+    if (cur.releaseId) return cur.releaseId;
+    cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+  }
+  return null;
+}
+
+/**
+ * Tuleap-style planning data.
+ * - Top scope: the top backlog (open items in no release and no live sprint), the releases on the right,
+ *   and any sprint that isn't in a release.
+ * - Release scope: the release backlog (its open items not in a live sprint) and the release's sprints.
+ */
+export async function loadBacklog(user: CurrentUser, projectId: string, scope: BacklogScope = { kind: "top" }): Promise<BacklogData> {
   const { today } = currentPeriods(user.timezone);
-  const [cycles, allTasks] = await Promise.all([
+  const [cycles, allTasks, releaseRows] = await Promise.all([
     cycleRows(projectId),
     listTasks(user, { projectIds: [projectId], includePaused: true }),
+    db.select().from(schema.releases).where(eq(schema.releases.projectId, projectId)),
   ]);
   const oneOff = allTasks.filter((t) => t.cadence === "once");
+  const byId = new Map(oneOff.map((t) => [t.id, t]));
   const status = new Map(cycles.map((c) => [c.id, c.status]));
+  const inLiveSprint = (t: TaskView) => !!t.cycleId && status.has(t.cycleId) && status.get(t.cycleId) !== "completed";
+  const releaseOf = (t: TaskView) => releaseOfTask(t, byId);
+  const scopeRelease = scope.kind === "release" ? scope.releaseId : null;
+  const inScope = cycles.filter((c) => (c.releaseId ?? null) === scopeRelease);
 
   const view = (c: (typeof cycles)[number]): CycleView => {
     const tasks = oneOff
@@ -434,23 +489,58 @@ export async function loadBacklog(user: CurrentUser, projectId: string): Promise
       completedAt: c.completedAt,
       weeks: Math.min(4, Math.max(1, Math.round(len / 7))) as 1 | 2 | 3 | 4,
       goal: c.goal ? safeDecrypt(c.goal, `cycle:${c.id}:goal`) : null,
+      releaseId: c.releaseId ?? null,
+      cancelled: !!c.cancelledAt,
       tasks,
       stats: cycleStats(tasks),
     };
   };
 
-  const activeRow = cycles.find((c) => c.status === "active") ?? null;
+  const activeRow = inScope.find((c) => c.status === "active") ?? null;
   const active = activeRow ? view(activeRow) : null;
-  const planned = cycles.filter((c) => c.status === "planned").map(view);
-  const completed = cycles
+  const planned = inScope.filter((c) => c.status === "planned").map(view);
+  const completed = inScope
     .filter((c) => c.status === "completed")
     .map(view)
     .reverse();
-  // Not done, and not in a live cycle (a task left in a completed cycle falls back here).
+  // Open, not in a live sprint, and in this scope's release (top backlog: in no release).
   const backlog = oneOff
-    .filter((t) => t.status !== "done" && (!t.cycleId || status.get(t.cycleId) === "completed" || !status.has(t.cycleId)))
+    .filter((t) => t.status !== "done" && !inLiveSprint(t) && releaseOf(t) === scopeRelease)
     .map(toPlanTask)
     .sort(byRank);
+
+  const relName = (r: (typeof releaseRows)[number]) => safeDecrypt(r.name, planCtx.releaseName(r.id));
+  const pace = paceOf(cycles, oneOff);
+  const releases: ReleaseLane[] = releaseRows
+    .filter((r) => r.status !== "released")
+    .map((r) => {
+      const items = oneOff.filter((t) => releaseOf(t) === r.id);
+      const stats = cycleStats(items.map(toPlanTask));
+      return {
+        id: r.id,
+        name: relName(r),
+        status: r.status,
+        startDate: r.startDate,
+        releaseDate: r.releaseDate,
+        items: stats.taskCount,
+        doneItems: stats.doneCount,
+        points: stats.points,
+        donePoints: stats.donePoints,
+        sprints: cycles
+          .filter((c) => c.releaseId === r.id)
+          .map((c) => ({
+            id: c.id,
+            name: c.name,
+            status: c.status,
+            startDate: c.startDate,
+            endDate: c.endDate,
+            items: oneOff.filter((t) => t.cycleId === c.id).length,
+          })),
+        forecast: timelineForecast({ ...openWork(items), pace, today, deadline: r.releaseDate }),
+      };
+    })
+    .sort((a, b) => (a.releaseDate ?? "9999").localeCompare(b.releaseDate ?? "9999") || a.name.localeCompare(b.name));
+  const rel = scopeRelease ? releaseRows.find((r) => r.id === scopeRelease) : undefined;
 
   const taken = cycles.map((c) => ({
     id: c.id,
@@ -458,11 +548,16 @@ export async function loadBacklog(user: CurrentUser, projectId: string): Promise
     startDate: c.startDate,
     endDate: occupiedEnd(c, user.timezone),
   }));
+  // A new sprint starts the Monday after the last sprint anywhere in the project; in a release, not before the release starts.
   let defaultStart = nextMonday(today);
+  if (rel?.startDate && rel.startDate > defaultStart) defaultStart = rel.startDate;
   const latestEnd = taken.reduce((m, c) => (c.endDate > m ? c.endDate : m), "");
   if (latestEnd >= defaultStart) defaultStart = nextMonday(latestEnd);
 
   return {
+    scope,
+    release: rel ? { id: rel.id, name: relName(rel), status: rel.status, startDate: rel.startDate, releaseDate: rel.releaseDate } : null,
+    releases,
     today,
     active,
     planned,
@@ -515,8 +610,8 @@ export async function cycleName(id: string) {
   return c ? safeDecrypt(c.name, planCtx.cycleName(id)) : null;
 }
 
-/** Earliest planned cycle of the project (by start date), excluding `exceptId`. */
-async function nextPlanned(projectId: string, exceptId?: string) {
+/** Earliest planned sprint in the same release (or, for a sprint outside releases, outside releases), excluding `exceptId`. */
+async function nextPlanned(projectId: string, releaseId: string | null, exceptId?: string) {
   const [c] = await db
     .select({ id: schema.cycles.id, name: schema.cycles.name })
     .from(schema.cycles)
@@ -524,6 +619,7 @@ async function nextPlanned(projectId: string, exceptId?: string) {
       and(
         eq(schema.cycles.projectId, projectId),
         eq(schema.cycles.status, "planned"),
+        releaseId ? eq(schema.cycles.releaseId, releaseId) : isNull(schema.cycles.releaseId),
         exceptId ? ne(schema.cycles.id, exceptId) : undefined,
       ),
     )
@@ -570,10 +666,11 @@ export async function completeCycleCore(cycleId: string, actorId: string | null,
     .update(schema.cycles)
     .set({ status: "completed", completedAt: now })
     .where(and(eq(schema.cycles.id, cycleId), eq(schema.cycles.status, "active")))
-    .returning({ projectId: schema.cycles.projectId, name: schema.cycles.name });
+    .returning({ projectId: schema.cycles.projectId, name: schema.cycles.name, releaseId: schema.cycles.releaseId });
   if (!done) return null;
   const fromName = safeDecrypt(done.name, planCtx.cycleName(cycleId));
-  const target = await nextPlanned(done.projectId, cycleId);
+  // Unfinished work goes to the release's next sprint; with none, back to the release backlog (it stays in the release).
+  const target = await nextPlanned(done.projectId, done.releaseId ?? null, cycleId);
 
   const unfinished = await db
     .select({ id: schema.tasks.id })
@@ -587,7 +684,7 @@ export async function completeCycleCore(cycleId: string, actorId: string | null,
   if (unfinished.length) {
     await db
       .update(schema.tasks)
-      .set({ cycleId: target?.id ?? null, updatedAt: now })
+      .set({ cycleId: target?.id ?? null, ...(done.releaseId ? { releaseId: done.releaseId } : {}), updatedAt: now })
       .where(inArray(schema.tasks.id, unfinished.map((t) => t.id)));
     for (const t of unfinished) {
       await recordActivity({

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Loader2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -25,6 +26,7 @@ export type ScrumSettingsView = {
   dod: { key: string; text: string }[];
   productOwnerId: string | null;
   scrumMasterId: string | null;
+  enforceDod: boolean;
 };
 
 export function ScrumSettingsDialog({
@@ -45,6 +47,7 @@ export function ScrumSettingsDialog({
     dod: settings.dod.map((d) => d.text).join("\n"),
     po: settings.productOwnerId ?? NONE,
     sm: settings.scrumMasterId ?? NONE,
+    enforceDod: settings.enforceDod,
   });
   const [form, setForm] = useState(initial);
 
@@ -57,6 +60,7 @@ export function ScrumSettingsDialog({
         definitionOfDone: form.dod,
         productOwnerId: form.po === NONE ? null : form.po,
         scrumMasterId: form.sm === NONE ? null : form.sm,
+        enforceDod: form.enforceDod,
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -130,6 +134,20 @@ export function ScrumSettingsDialog({
               />
               <p className="text-xs text-muted-foreground">One item per line. Each story, task and bug gets these as a checklist in its panel.</p>
             </div>
+            <label className="flex items-start gap-3 rounded-md border px-3 py-2.5">
+              <Switch
+                checked={form.enforceDod}
+                onCheckedChange={(v) => setForm((f) => ({ ...f, enforceDod: v }))}
+                aria-label="Done means Done"
+                className="mt-0.5"
+              />
+              <span className="space-y-0.5">
+                <span className="block text-sm font-medium">Done means Done</span>
+                <span className="block text-xs text-muted-foreground">
+                  Work can only be marked Done once every Definition of Done item is ticked on it.
+                </span>
+              </span>
+            </label>
           </div>
           <DialogFooter className="gap-2 border-t bg-muted/40 px-6 py-3">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>

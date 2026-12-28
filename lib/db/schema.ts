@@ -133,6 +133,8 @@ export const projects = pgTable("projects", {
   definitionOfDone: text("definition_of_done"),
   productOwnerId: uuid("product_owner_id").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
   scrumMasterId: uuid("scrum_master_id").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
+    /** Block "Done" until every Definition of Done item is ticked on the task. */
+    enforceDod: boolean("enforce_dod").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -338,6 +340,10 @@ export const cycles = pgTable(
     startDate: date("start_date").notNull(),
     endDate: date("end_date").notNull(),
     status: cycleStatusEnum("status").notNull().default("planned"),
+    /** The release this sprint belongs to (Tuleap: Release > Sprint). Null = a sprint outside any release. */
+    releaseId: uuid("release_id").references((): AnyPgColumn => releases.id, { onDelete: "set null" }),
+    /** Set when the Product Owner cancelled the sprint (Scrum Guide); status is then "completed". */
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     /** Scrum: why this sprint is valuable (encrypted). */
     goal: text("goal"),
     /** Scrum: was the sprint goal met? Set at the sprint review. */
@@ -956,4 +962,17 @@ export const navGrants = pgTable(
     effect: text("effect").notNull(), // "allow" | "deny"
   },
   (t) => [primaryKey({ columns: [t.scope, t.item, t.subjectKind, t.subjectId] })],
+);
+
+/** Kanban work-in-progress limit per board column; `columnKey` is a base status or a custom column id. */
+export const boardWipLimits = pgTable(
+  "board_wip_limits",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    columnKey: text("column_key").notNull(),
+    wip: integer("wip").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.columnKey] })],
 );

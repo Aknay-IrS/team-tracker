@@ -1,20 +1,30 @@
 import { requireUser } from "@/lib/auth";
 import { canAccessProject } from "@/lib/data";
 import { loadBacklog } from "@/lib/planning";
-import { canRankBacklog, canRunSprints, loadScrumSettings } from "@/lib/scrum";
+import { canCancelSprints, canRankBacklog, canRunSprints, loadScrumSettings } from "@/lib/scrum";
 import { db, schema } from "@/lib/db";
 import { and, asc, eq } from "drizzle-orm";
 import { BacklogView } from "./backlog-view";
 
-/** Project "Backlog" tab: active cycle (with burndown), planned cycles, backlog. */
-export async function BacklogTab({ projectId, canManage }: { projectId: string; canManage: boolean }) {
+/** Tuleap-style Backlog: the top backlog with releases, or one release's planning (its backlog and sprints). */
+export async function BacklogTab({
+  projectId,
+  canManage,
+  releaseId,
+}: {
+  projectId: string;
+  canManage: boolean;
+  /** Plan one release (its backlog and sprints) instead of the top backlog. */
+  releaseId?: string;
+}) {
   const user = await requireUser();
   if (!(await canAccessProject(user, projectId))) return null;
-  const [data, settings, canRun, canRank, members] = await Promise.all([
-    loadBacklog(user, projectId),
+  const [data, settings, canRun, canRank, canCancel, members] = await Promise.all([
+    loadBacklog(user, projectId, releaseId ? { kind: "release", releaseId } : { kind: "top" }),
     loadScrumSettings(projectId),
     canRunSprints(user, projectId),
     canRankBacklog(user, projectId),
+    canCancelSprints(user, projectId),
     db
       .select({ id: schema.users.id, name: schema.users.name })
       .from(schema.projectMembers)
@@ -27,12 +37,14 @@ export async function BacklogTab({ projectId, canManage }: { projectId: string; 
     <BacklogView
       projectId={projectId}
       canManage={canRun}
+      canManageReleases={canManage}
       data={data}
       scrum={{
         settings,
         members,
         canEditSettings: canManage,
         canRank,
+        canCancel,
         productOwnerName: nameOf(settings.productOwnerId),
         scrumMasterName: nameOf(settings.scrumMasterId),
       }}
