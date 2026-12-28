@@ -857,6 +857,21 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           ],
         },
         {
+          title: "Making new columns and fields while you map",
+          points: [
+            "Each status dropdown offers our four statuses, the board columns the destination project already has, and + New board column…. Name the new column and say which status it counts as; it is added to the board when the import runs. A board that only had the standard columns keeps them and gains the new one.",
+            "Spreadsheets: columns no built-in field takes are listed under Other columns. Send each to an existing field, to + New field… (text, number, choice list or date), or leave it out. New values in a choice list become choices.",
+            "If a name you type already exists (a column or field in the destination project, or two columns going into one field), you see a warning under the dropdown, and once more before the preview. Continue anyway puts the items into what is already there.",
+          ],
+        },
+        {
+          title: "Duplicates",
+          points: [
+            "The preview looks for items whose title is already in the destination project, or appears more than once in what you import, and lists examples.",
+            "Choose Skip duplicates and start, or Import anyway. Skipped duplicates are counted in the summary.",
+          ],
+        },
+        {
           title: "What comes across",
           points: [
             "Issues become tasks, with priority, due date, labels, story points, type (story, bug or task) and the original and remaining estimates.",

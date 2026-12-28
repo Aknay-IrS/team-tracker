@@ -9,13 +9,17 @@ import { planCtx } from "@/lib/planning";
 import { activityCtx } from "@/lib/activity";
 import { allocateTaskNumber, PROJECT_KEY_RE, suggestProjectKey } from "@/lib/keys";
 import { PROJECT_COLORS } from "@/lib/constants";
+import { fieldCtx, loadFields, type FieldDef } from "@/lib/workflow";
+import { parseLooseDate } from "./sources/csv";
 import type { Priority, TaskSize, TaskStatus } from "@/lib/db/schema";
 import { getAdapter, SOURCE_LABEL, SOURCE_TITLE, sourceIdentOf } from "./registry";
 import { deleteFile, fileInfo } from "./files";
 import {
   ImportSourceError,
   MAX_ATTACHMENT_BYTES,
+  type ImportFieldKind,
   type ImportMapping,
+  type SourceColumn,
   type SourceAdapter,
   type SourceConfig,
   type SourceIssue,
@@ -43,6 +47,11 @@ export type ImportCounts = {
   skipped: number;
   failed: number;
   attachmentsTooBig: number;
+  /** Board columns and custom fields the import created. */
+  columns?: number;
+  fields?: number;
+  /** Items skipped because the same title was already there ("Skip duplicates"). */
+  duplicates?: number;
 };
 
 export type ImportProgress = {
@@ -88,6 +97,16 @@ export type PreviewResult = {
   peopleMapped: number;
   peopleUnassigned: number;
   sample: PreviewItem[];
+  /** Items whose title is already in the target project, or repeats in the source. */
+  duplicates: DuplicateScan;
+};
+
+export type DuplicateScan = {
+  count: number;
+  /** Items looked at; `partial` when the scan stopped before the end of the source. */
+  scanned: number;
+  partial: boolean;
+  examples: { key: string; title: string; project: string; reason: "exists" | "repeat" }[];
 };
 
 type StoredConfig = { source: SourceConfig; label: string };
@@ -139,6 +158,9 @@ const emptyCounts = (): ImportCounts => ({
   skipped: 0,
   failed: 0,
   attachmentsTooBig: 0,
+  columns: 0,
+  fields: 0,
+  duplicates: 0,
 });
 
 const freshProgress = (): ImportProgress => ({
@@ -191,7 +213,54 @@ export function mapSize(points: number | undefined): TaskSize | null {
 }
 
 function statusOf(mapping: ImportMapping, issue: SourceIssue): TaskStatus {
-  return (issue.status && mapping.statuses[issue.status]) || "todo";
+  const t = issue.status ? mapping.statuses[issue.status] : undefined;
+  if (!t) return "todo";
+  return typeof t === "string" ? t : t.category;
+}
+
+/** The board column an item goes into, when its status is mapped to one. */
+function columnTargetOf(mapping: ImportMapping, issue: SourceIssue): { column: string; category: TaskStatus } | null {
+  const t = issue.status ? mapping.statuses[issue.status] : undefined;
+  return t && typeof t !== "string" ? t : null;
+}
+
+/* ─── Board columns, custom fields and titles of a project ─────────────── */
+
+const statusNameCtx = (id: string) => `project_status:${id}:name`;
+const BASE_NAME: Record<TaskStatus, string> = { todo: "To do", in_progress: "In progress", blocked: "Blocked", done: "Done" };
+const CATEGORY_ORDER: TaskStatus[] = ["todo", "in_progress", "blocked", "done"];
+/** Names compare without case and extra spaces. */
+export const normName = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+async function projectColumns(projectId: string) {
+  const rows = await db
+    .select()
+    .from(schema.projectStatuses)
+    .where(eq(schema.projectStatuses.projectId, projectId))
+    .orderBy(asc(schema.projectStatuses.position), asc(schema.projectStatuses.createdAt));
+  return rows.map((r) => ({ id: r.id, name: safe(r.name, statusNameCtx(r.id)), category: r.category, position: r.position }));
+}
+
+/** Titles of a project's tasks, normalized, for spotting duplicates. */
+async function projectTitles(projectId: string): Promise<Set<string>> {
+  const rows = await db.select({ id: schema.tasks.id, title: schema.tasks.title }).from(schema.tasks).where(eq(schema.tasks.projectId, projectId));
+  return new Set(rows.map((r) => normName(safe(r.title, dataCtx.taskTitle(r.id)))).filter(Boolean));
+}
+
+/** A cell as a field value of the given kind; null when it doesn't fit (it is then left out). */
+function fieldValue(kind: FieldDef["kind"], raw: string): string | null {
+  const v = raw.trim();
+  if (!v) return null;
+  if (kind === "number") {
+    const n = v.replace(/\s/g, "").replace(",", ".");
+    return /^-?\d+(\.\d+)?$/.test(n) ? n : null;
+  }
+  if (kind === "date") {
+    const d = parseLooseDate(v);
+    return d ? d.toISOString().slice(0, 10) : null;
+  }
+  if (kind === "checkbox") return /^(1|true|yes|y|x|✓|done)$/i.test(v) ? "true" : null;
+  return clip(v, kind === "select" ? 200 : 2000);
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -364,15 +433,35 @@ export async function listSourceProjects(runId: string): Promise<SetupProject[]>
 export type MappingData = {
   statuses: { name: string; category?: "todo" | "in_progress" | "done"; suggested: TaskStatus }[];
   people: (SourcePerson & { suggested: string | null })[];
+  /** Source columns no built-in field reads (spreadsheets), for custom fields. */
+  columns: SourceColumn[];
+  /** Board columns and custom fields already in the existing destination projects, by name. */
+  existing: {
+    columns: { name: string; category: TaskStatus; projects: string[] }[];
+    fields: { name: string; kind: FieldDef["kind"]; projects: string[] }[];
+  };
 };
 
 /** Statuses and people across the chosen projects, with suggestions (status category, people by email then name). */
-export async function getMappingData(runId: string, projectIds: string[]): Promise<MappingData> {
+export async function getMappingData(runId: string, projectIds: string[], targetProjectIds: string[] = []): Promise<MappingData> {
   const run = await loadRun(runId);
   const adapter = await adapterFor(run);
   const statuses = new Map<string, MappingData["statuses"][number]>();
   const people = new Map<string, SourcePerson>();
+  const columns = new Map<string, SourceColumn>();
   for (const pid of projectIds) {
+    for (const c of (await adapter.listExtraColumns?.(pid)) ?? []) {
+      const prev = columns.get(c.name);
+      if (!prev) columns.set(c.name, c);
+      else
+        columns.set(c.name, {
+          ...prev,
+          filled: prev.filled + c.filled,
+          samples: [...new Set([...prev.samples, ...c.samples])].slice(0, 3),
+          distinct: [...new Set([...prev.distinct, ...c.distinct])].slice(0, 51),
+          suggestedKind: prev.suggestedKind === c.suggestedKind ? prev.suggestedKind : "text",
+        });
+    }
     for (const s of await adapter.listStatuses(pid)) {
       if (statuses.has(s.name)) continue;
       const n = s.name.toLowerCase();
@@ -400,7 +489,32 @@ export async function getMappingData(runId: string, projectIds: string[]): Promi
     const k = u.name.trim().toLowerCase();
     byName.set(k, byName.has(k) ? null : u.id); // ambiguous names are not matched
   }
+  // What the existing destination projects already have, so the dropdowns can offer it and spot clashes.
+  const existingCols = new Map<string, MappingData["existing"]["columns"][number]>();
+  const existingFields = new Map<string, MappingData["existing"]["fields"][number]>();
+  const ids = [...new Set(targetProjectIds)].slice(0, 50);
+  const keys = ids.length
+    ? new Map((await db.select({ id: schema.projects.id, key: schema.projects.key }).from(schema.projects).where(inArray(schema.projects.id, ids))).map((p) => [p.id, p.key]))
+    : new Map<string, string>();
+  for (const id of ids) {
+    const key = keys.get(id);
+    if (!key) continue;
+    for (const c of await projectColumns(id)) {
+      const n = normName(c.name);
+      const e = existingCols.get(n) ?? { name: c.name, category: c.category, projects: [] };
+      if (!e.projects.includes(key)) e.projects.push(key);
+      existingCols.set(n, e);
+    }
+    for (const f of await loadFields(id)) {
+      const n = normName(f.name);
+      const e = existingFields.get(n) ?? { name: f.name, kind: f.kind, projects: [] };
+      if (!e.projects.includes(key)) e.projects.push(key);
+      existingFields.set(n, e);
+    }
+  }
   return {
+    columns: [...columns.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    existing: { columns: [...existingCols.values()], fields: [...existingFields.values()] },
     statuses: [...statuses.values()],
     people: [...people.values()]
       .map((p) => ({
@@ -446,6 +560,12 @@ export async function saveMapping(runId: string, projectIds: string[], mapping: 
       .from(schema.users)
       .where(and(inArray(schema.users.id, userIds), eq(schema.users.status, "active")));
     if (valid.length !== userIds.length) throw new ImportError("One of the chosen people is no longer active.");
+  }
+  for (const [name, t] of Object.entries(mapping.statuses)) {
+    if (typeof t !== "string" && !t.column.trim()) throw new ImportError(`Give the new column for "${name}" a name.`);
+  }
+  for (const [column, f] of Object.entries(mapping.fields ?? {})) {
+    if (!f.name.trim()) throw new ImportError(`Give the field for the "${column}" column a name.`);
   }
   const projects = Object.fromEntries(projectIds.map((pid) => [pid, mapping.projects[pid]]));
   const clean: ImportMapping = { ...mapping, projects };
@@ -534,7 +654,62 @@ export async function previewRun(runId: string): Promise<PreviewResult> {
     peopleMapped: people.filter(Boolean).length,
     peopleUnassigned: people.filter((v) => !v).length,
     sample,
+    duplicates: await scanDuplicates(run, mapping, adapter, projects),
   };
+}
+
+const DUP_SCAN_ITEMS = 1000;
+const DUP_SCAN_MS = 15_000;
+
+/**
+ * Looks through the items (up to a limit) for titles already in the destination project or repeated in the
+ * source. Items imported before, sub-tasks (they become checklist items) and epics made into goals don't count.
+ */
+async function scanDuplicates(
+  run: LoadedRun,
+  mapping: ImportMapping,
+  adapter: SourceAdapter,
+  projects: { id: string; name: string; target: string }[],
+): Promise<DuplicateScan> {
+  const started = Date.now();
+  const out: DuplicateScan = { count: 0, scanned: 0, partial: false, examples: [] };
+  for (const p of projects) {
+    const t = mapping.projects[p.id];
+    const titles = t?.target === "existing" ? await projectTitles(t.projectId) : new Set<string>();
+    const seen = new Set<string>();
+    let cursor: string | null = null;
+    do {
+      if (out.scanned >= DUP_SCAN_ITEMS || Date.now() - started > DUP_SCAN_MS) {
+        out.partial = true;
+        return out;
+      }
+      const page = await adapter.fetchIssues(p.id, cursor);
+      const ids = page.items.map((i) => itemSourceId(run.kind, i));
+      const before = ids.length
+        ? new Set(
+            (
+              await db
+                .select({ sourceId: schema.importItems.sourceId })
+                .from(schema.importItems)
+                .where(and(eq(schema.importItems.sourceIdent, run.ident), inArray(schema.importItems.sourceId, ids)))
+            ).map((r) => r.sourceId),
+          )
+        : new Set<string>();
+      for (const issue of page.items) {
+        if (before.has(itemSourceId(run.kind, issue)) || issue.parentKey || (issue.isEpic && mapping.options.epics)) continue;
+        if (mapping.options.skipDone && statusOf(mapping, issue) === "done") continue;
+        out.scanned++;
+        const n = normName(clip(issue.title.trim() || issue.key, 300));
+        const reason = titles.has(n) ? "exists" : seen.has(n) ? "repeat" : null;
+        seen.add(n);
+        if (!reason) continue;
+        out.count++;
+        if (out.examples.length < 10) out.examples.push({ key: issue.key, title: clip(issue.title, 120), project: p.target || p.name, reason });
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+  }
+  return out;
 }
 
 function safe(v: string, c: string) {
@@ -543,6 +718,17 @@ function safe(v: string, c: string) {
   } catch {
     return "";
   }
+}
+
+/** After the preview's duplicate warning: skip items whose title is already there, or import them anyway. */
+export async function setDuplicateChoice(runId: string, choice: "skip" | "import") {
+  const run = await loadRun(runId);
+  if (run.status !== "mapping" || !run.mapping) throw new ImportError("Finish the mapping first.");
+  const mapping: ImportMapping = { ...run.mapping, duplicates: choice };
+  await db
+    .update(schema.importRuns)
+    .set({ mapping: encrypt(JSON.stringify(mapping), runCtx.mapping(runId)), updatedAt: new Date() })
+    .where(eq(schema.importRuns.id, runId));
 }
 
 /* ─── Run control ──────────────────────────────────────────────────────── */
@@ -694,6 +880,9 @@ class StepContext {
   private goalCache = new Map<string, string>();
   private cycleCache = new Map<string, string>();
   private keyCache = new Map<string, string | null>();
+  private columnCache = new Map<string, Map<string, string>>();
+  private fieldCache = new Map<string, FieldDef[]>();
+  private titleCache = new Map<string, Set<string>>();
   private readonly sourceLabel: string;
 
   constructor(
@@ -921,7 +1110,7 @@ class StepContext {
     if (prevTask) {
       const [exists] = await db.select({ id: schema.tasks.id }).from(schema.tasks).where(eq(schema.tasks.id, prevTask.targetId));
       if (exists) {
-        if (prevTask.runId === this.run.id) await this.fillTask(prevTask.targetId, issue, sid); // finish a half-done item
+        if (prevTask.runId === this.run.id) await this.fillTask(prevTask.targetId, issue, sid, projectId); // finish a half-done item
         else this.counts.skipped++;
         this.progress.processed++;
         return;
@@ -950,6 +1139,11 @@ class StepContext {
 
   private async createTask(issue: SourceIssue, sid: string, projectId: string, status: TaskStatus) {
     const id = randomUUID();
+    if (this.mapping.duplicates === "skip" && (await this.isDuplicate(projectId, issue))) {
+      this.counts.skipped++;
+      this.counts.duplicates = (this.counts.duplicates ?? 0) + 1;
+      return;
+    }
     if (!(await this.claim("task", sid, id, { key: issue.key, projectId }))) {
       this.counts.skipped++;
       return;
@@ -959,6 +1153,8 @@ class StepContext {
     const cycleId = opts.sprints && issue.sprint ? await this.ensureCycle(issue.sprint, projectId) : null;
     const assigneeId = issue.assignee ? (this.mapping.people[issue.assignee.sourceId] ?? null) : null;
     const reporterId = issue.reporter ? (this.mapping.people[issue.reporter.sourceId] ?? null) : null;
+    const col = columnTargetOf(this.mapping, issue);
+    const customStatusId = col ? await this.ensureColumn(projectId, col.column, col.category) : null;
 
     const footer = [`Imported from ${issue.key} (${this.sourceLabel})`];
     if (issue.assignee && !assigneeId) footer.push(`Originally assigned to ${issue.assignee.name}`);
@@ -989,6 +1185,7 @@ class StepContext {
       remainingMinutes: minutesOrNull(issue.remainingMinutes),
       goalId,
       cycleId,
+      customStatusId,
       position: number,
       completedAt,
       createdAt,
@@ -1006,11 +1203,13 @@ class StepContext {
       kind: "imported",
       data: encrypt(JSON.stringify({ source: this.sourceLabel, key: issue.key }), activityCtx(activityId)),
     });
-    await this.fillTask(id, issue, sid);
+    this.titleCache.get(projectId)?.add(normName(clip(issue.title.trim() || issue.key, 300)));
+    await this.fillTask(id, issue, sid, projectId);
   }
 
   /** Labels, comments, attachments and links: each is idempotent, so this can resume a half-imported task. */
-  private async fillTask(taskId: string, issue: SourceIssue, sid: string) {
+  private async fillTask(taskId: string, issue: SourceIssue, sid: string, projectId: string) {
+    await this.writeFields(taskId, projectId, issue);
     for (const name of new Set((issue.labels ?? []).map((l) => clip(l.trim(), 40)).filter(Boolean))) {
       const labelId = await this.ensureLabel(name);
       await db.insert(schema.taskLabels).values({ taskId, labelId }).onConflictDoNothing();
@@ -1242,6 +1441,118 @@ class StepContext {
     return id;
   }
 
+  /* ── duplicates, board columns, custom fields ── */
+
+  private async isDuplicate(projectId: string, issue: SourceIssue) {
+    let titles = this.titleCache.get(projectId);
+    if (!titles) {
+      titles = await projectTitles(projectId);
+      this.titleCache.set(projectId, titles);
+    }
+    return titles.has(normName(clip(issue.title.trim() || issue.key, 300)));
+  }
+
+  /** The id of a board column by name; creates it (and the four standard columns, if the board had none). */
+  private async ensureColumn(projectId: string, name: string, category: TaskStatus): Promise<string> {
+    const n = normName(name);
+    const cached = this.columnCache.get(projectId)?.get(n);
+    if (cached) return cached;
+    let cols = await projectColumns(projectId);
+    const byName = () => new Map(cols.map((c) => [normName(c.name), c.id]));
+    this.columnCache.set(projectId, byName());
+    const hit = this.columnCache.get(projectId)!.get(n);
+    if (hit) return hit;
+
+    const insert = async (key: string, colName: string, cat: TaskStatus, position: number) => {
+      const prev = await this.findItem("column", `${projectId}:${key}#${this.run.id}`);
+      const id = prev?.targetId ?? randomUUID();
+      if (!prev) await this.claim("column", `${projectId}:${key}#${this.run.id}`, id, { projectId });
+      await db
+        .insert(schema.projectStatuses)
+        .values({ id, projectId, name: encrypt(colName, statusNameCtx(id)), category: cat, position })
+        .onConflictDoNothing();
+      this.counts.columns = (this.counts.columns ?? 0) + 1;
+      return id;
+    };
+    // A board with no columns of its own shows the four standard ones; keep them when adding a column.
+    if (!cols.length) {
+      for (const [i, cat] of CATEGORY_ORDER.entries()) await insert(`base:${cat}`, BASE_NAME[cat], cat, (i + 1) * 1024);
+      cols = await projectColumns(projectId);
+      this.columnCache.set(projectId, byName());
+      const again = this.columnCache.get(projectId)!.get(n);
+      if (again) return again;
+    }
+    // After the last column of the same kind (or of the kinds before it).
+    const rank = CATEGORY_ORDER.indexOf(category);
+    let after = -1;
+    cols.forEach((c, i) => {
+      if (CATEGORY_ORDER.indexOf(c.category) <= rank) after = i;
+    });
+    const lo = after >= 0 ? cols[after].position : 0;
+    const hi = cols[after + 1]?.position;
+    const position = hi === undefined ? lo + 1024 : (lo + hi) / 2;
+    const id = await insert(`name:${n}`, clip(name.trim(), 40), category, position);
+    this.columnCache.get(projectId)!.set(n, id);
+    return id;
+  }
+
+  /** A project's custom field by name; creates it with the chosen kind. */
+  private async ensureField(projectId: string, name: string, kind: ImportFieldKind): Promise<FieldDef> {
+    let defs = this.fieldCache.get(projectId);
+    if (!defs) {
+      defs = await loadFields(projectId);
+      this.fieldCache.set(projectId, defs);
+    }
+    const n = normName(name);
+    const hit = defs.find((d) => normName(d.name) === n);
+    if (hit) return hit;
+    const sid = `${projectId}:${n}#${this.run.id}`;
+    const prev = await this.findItem("field", sid);
+    const id = prev?.targetId ?? randomUUID();
+    if (!prev) await this.claim("field", sid, id, { projectId });
+    const position = defs.reduce((m, d) => Math.max(m, d.position), -1) + 1;
+    await db
+      .insert(schema.projectFields)
+      .values({
+        id,
+        projectId,
+        name: encrypt(clip(name.trim(), 60), fieldCtx.name(id)),
+        kind,
+        options: kind === "select" ? encrypt("[]", fieldCtx.options(id)) : null,
+        position,
+      })
+      .onConflictDoNothing();
+    this.counts.fields = (this.counts.fields ?? 0) + 1;
+    const def: FieldDef = { id, name: clip(name.trim(), 60), kind, options: [], requiredForDone: false, position };
+    defs.push(def);
+    return def;
+  }
+
+  /** Extra source columns into the custom fields the admin chose (new choice-list values are added). */
+  private async writeFields(taskId: string, projectId: string, issue: SourceIssue) {
+    const fields = this.mapping.fields;
+    if (!fields || !issue.extra) return;
+    for (const [column, target] of Object.entries(fields)) {
+      const raw = issue.extra[column];
+      if (!raw) continue;
+      const def = await this.ensureField(projectId, target.name, target.kind);
+      const value = fieldValue(def.kind, raw);
+      if (value === null) continue;
+      if (def.kind === "select" && !def.options.includes(value)) {
+        if (def.options.length >= 100) continue;
+        def.options = [...def.options, value];
+        await db
+          .update(schema.projectFields)
+          .set({ options: encrypt(JSON.stringify(def.options), fieldCtx.options(def.id)) })
+          .where(eq(schema.projectFields.id, def.id));
+      }
+      await db
+        .insert(schema.taskFieldValues)
+        .values({ taskId, fieldId: def.id, value: encrypt(value, fieldCtx.value(taskId, def.id)) })
+        .onConflictDoNothing();
+    }
+  }
+
   /* ── final pass: sub-tasks whose parent came later, links whose other end came later ── */
 
   async finalizeBatch() {
@@ -1369,6 +1680,26 @@ export async function undoRun(runId: string): Promise<{ done: boolean; progress:
     for (const r of rows) {
       const [used] = await db.select({ n: count() }).from(schema.taskLabels).where(eq(schema.taskLabels.labelId, r.targetId));
       if (!Number(used?.n)) await db.delete(schema.labels).where(eq(schema.labels.id, r.targetId));
+    }
+    await forget(rows);
+  }
+
+  // Custom fields it created, unless values were entered since; board columns it created, unless tasks sit in them.
+  for (;;) {
+    const rows = await items("field");
+    if (!rows.length) break;
+    for (const id of uuidOnly(rows)) {
+      const [used] = await db.select({ n: count() }).from(schema.taskFieldValues).where(eq(schema.taskFieldValues.fieldId, id));
+      if (!Number(used?.n)) await db.delete(schema.projectFields).where(eq(schema.projectFields.id, id));
+    }
+    await forget(rows);
+  }
+  for (;;) {
+    const rows = await items("column");
+    if (!rows.length) break;
+    for (const id of uuidOnly(rows)) {
+      const [used] = await db.select({ n: count() }).from(schema.tasks).where(eq(schema.tasks.customStatusId, id));
+      if (!Number(used?.n)) await db.delete(schema.projectStatuses).where(eq(schema.projectStatuses.id, id));
     }
     await forget(rows);
   }

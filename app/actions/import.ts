@@ -25,6 +25,7 @@ import {
   runStep,
   saveColumnMapping,
   saveMapping,
+  setDuplicateChoice,
   startRun,
   summaryOf,
   undoRun,
@@ -330,13 +331,19 @@ export async function getImportProjects(runId: string): Promise<Result<{ project
 
 const SourceIds = z.array(z.string().min(1).max(200)).min(1, "Choose at least one project.").max(50);
 
-export async function getImportMappingData(runId: string, projectIds: string[]): Promise<Result<{ data: MappingData }>> {
+export async function getImportMappingData(
+  runId: string,
+  projectIds: string[],
+  targetProjectIds: string[] = [],
+): Promise<Result<{ data: MappingData }>> {
   const auth = await admin("read", 600, 15 * MIN);
   if ("ok" in auth) return auth;
   const ids = SourceIds.safeParse(projectIds);
+  const targets = z.array(Id).max(50).safeParse(targetProjectIds);
   if (!Id.safeParse(runId).success || !ids.success) return fail(ids.success ? "Import not found." : ids.error.issues[0].message);
+  if (!targets.success) return fail("Invalid destination projects.");
   try {
-    return { ok: true, data: await getMappingData(runId, ids.data) };
+    return { ok: true, data: await getMappingData(runId, ids.data, targets.data) };
   } catch (err) {
     return asFail(err);
   }
@@ -351,7 +358,18 @@ const Mapping = z.object({
       z.object({ target: z.literal("new"), key: z.string().trim().max(10), name: z.string().trim().min(1, "Give each new project a name.").max(120) }),
     ]),
   ),
-  statuses: z.record(z.string().max(300), Status),
+  statuses: z.record(
+    z.string().max(300),
+    z.union([Status, z.object({ column: z.string().trim().min(1, "Give each new column a name.").max(40), category: Status })]),
+  ),
+  fields: z
+    .record(
+      z.string().max(300),
+      z.object({ name: z.string().trim().min(1, "Give each new field a name.").max(60), kind: z.enum(["text", "number", "select", "date"]) }),
+    )
+    .refine((r) => Object.keys(r).length <= 100, "Too many fields.")
+    .optional(),
+  duplicates: z.enum(["skip", "import"]).optional(),
   people: z.record(z.string().max(300), Id.nullable()),
   options: z.object({
     comments: z.boolean(),
@@ -407,6 +425,18 @@ export async function getImportRun(runId: string): Promise<Result<{ run: RunStat
       ok: true,
       run: { summary: summaryOf(run), kind: run.kind, status: run.status, projectIds: run.projectIds, mapping: run.mapping },
     };
+  } catch (err) {
+    return asFail(err);
+  }
+}
+
+export async function setImportDuplicates(runId: string, choice: "skip" | "import"): Promise<Result> {
+  const auth = await admin("control", 200, 15 * MIN);
+  if ("ok" in auth) return auth;
+  if (!Id.safeParse(runId).success || !["skip", "import"].includes(choice)) return fail("Import not found.");
+  try {
+    await setDuplicateChoice(runId, choice);
+    return { ok: true };
   } catch (err) {
     return asFail(err);
   }

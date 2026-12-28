@@ -50,10 +50,13 @@ export function countsLine(c: ImportCounts, opts: { withSkipped?: boolean } = {}
   const parts: string[] = [];
   if (c.tasks) parts.push(plural(c.tasks, "task"));
   if (c.goals) parts.push(plural(c.goals, "goal"));
-  if (c.cycles) parts.push(plural(c.cycles, "cycle"));
+  if (c.cycles) parts.push(plural(c.cycles, "sprint"));
   if (c.checklist) parts.push(plural(c.checklist, "checklist item"));
   if (c.comments) parts.push(plural(c.comments, "comment"));
   if (c.attachments) parts.push(plural(c.attachments, "file"));
+  if (c.columns) parts.push(plural(c.columns, "board column"));
+  if (c.fields) parts.push(plural(c.fields, "field"));
+  if (opts.withSkipped && c.duplicates) parts.push(`${c.duplicates.toLocaleString("en-US")} duplicates skipped`);
   if (opts.withSkipped && c.skipped) parts.push(`${c.skipped.toLocaleString("en-US")} skipped`);
   if (opts.withSkipped && c.failed) parts.push(`${c.failed.toLocaleString("en-US")} failed`);
   return parts.join(", ");

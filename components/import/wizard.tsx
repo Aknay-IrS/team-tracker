@@ -40,6 +40,7 @@ import {
   runImportStep,
   saveImportColumns,
   saveImportMapping,
+  setImportDuplicates,
   startImport,
   testImportConnection,
   undoImport,
@@ -51,6 +52,17 @@ import type { CsvColumnMapping, ImportMapping, SourceKind } from "@/lib/import/t
 import { uploadImportFile, type FileKind } from "./upload";
 import { KIND_TITLE, Lozenge, StatusLozenge, countsLine } from "./bits";
 import { UndoDialog } from "./undo-dialog";
+import { Clash, columnClash, fieldClash, FieldDestination, StatusDestination, type FieldTarget } from "./destinations";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 type Step = "source" | "connect" | "columns" | "projects" | "map" | "preview" | "progress" | "done";
 type Target = ImportMapping["projects"][string];
@@ -160,6 +172,8 @@ export function ImportWizard({
   const [mappingData, setMappingData] = useState<MappingData | null>(null);
   const [statuses, setStatuses] = useState<Record<string, Status>>({});
   const [people, setPeople] = useState<Record<string, string | null>>({});
+  const [fields, setFields] = useState<Record<string, FieldTarget>>({});
+  const [clashes, setClashes] = useState<string[] | null>(null);
   const [options, setOptions] = useState(DEFAULT_OPTIONS);
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [runStatus, setRunStatus] = useState<RunStatus>("draft");
@@ -210,6 +224,7 @@ export function ImportWizard({
         if (run.mapping) {
           setStatuses(run.mapping.statuses);
           setPeople(run.mapping.people);
+          setFields(run.mapping.fields ?? {});
           setOptions(run.mapping.options);
         }
         if (run.kind === "csv" && run.status === "draft") setStep("columns");
@@ -251,7 +266,8 @@ export function ImportWizard({
     if (!runId) return;
     if (!selected.length) return setError("Choose at least one project.");
     start(async () => {
-      const r = await getImportMappingData(runId, selected);
+      const existingTargets = selected.map((id) => targets[id]).flatMap((t) => (t?.target === "existing" ? [t.projectId] : []));
+      const r = await getImportMappingData(runId, selected, existingTargets);
       if (!r.ok) return setError(r.error);
       setMappingData(r.data);
       const saved = savedMapping.current;
@@ -264,17 +280,41 @@ export function ImportWizard({
           ]),
         ),
       );
+      const names = new Set(r.data.columns.map((c) => c.name));
+      const keep = saved?.fields ?? fields;
+      setFields(Object.fromEntries(Object.entries(keep).filter(([c]) => names.has(c))));
       go("map");
     });
   }
 
-  function toPreview() {
+  /** Names typed for new columns and fields that already exist: asked about once before the preview. */
+  function nameClashes(): string[] {
+    if (!mappingData) return [];
+    const out: string[] = [];
+    for (const [source, t] of Object.entries(statuses)) {
+      const c = typeof t !== "string" ? columnClash(t, mappingData.existing.columns) : null;
+      if (c && typeof t !== "string" && t.column !== c.name) out.push(`Board column "${t.column}" (for ${source}) already exists in ${c.projects.join(", ")}.`);
+    }
+    for (const [column, f] of Object.entries(fields)) {
+      const msg = fieldClash(column, f, fields, mappingData.existing.fields);
+      if (msg) out.push(`${column}: ${msg}`);
+    }
+    return out;
+  }
+
+  function toPreview(confirmed = false) {
     if (!runId) return;
+    if (!confirmed) {
+      const found = nameClashes();
+      if (found.length) return setClashes(found);
+    }
+    setClashes(null);
     const mapping: ImportMapping = {
       projects: Object.fromEntries(selected.map((id) => [id, targets[id]])),
       statuses,
       people,
       options,
+      fields: Object.fromEntries(Object.entries(fields).map(([c, f]) => [c, { name: f.name, kind: f.kind }])),
     };
     start(async () => {
       const saved = await saveImportMapping(runId, selected, mapping);
@@ -287,9 +327,13 @@ export function ImportWizard({
     });
   }
 
-  function begin() {
+  function begin(duplicates?: "skip" | "import") {
     if (!runId) return;
     start(async () => {
+      if (duplicates) {
+        const d = await setImportDuplicates(runId, duplicates);
+        if (!d.ok) return setError(d.error);
+      }
       const r = await startImport(runId);
       if (!r.ok) return setError(r.error);
       setRunStatus("running");
@@ -371,13 +415,36 @@ export function ImportWizard({
                 setStatuses={setStatuses}
                 people={people}
                 setPeople={setPeople}
+                fields={fields}
+                setFields={setFields}
                 options={options}
                 setOptions={setOptions}
                 onBack={() => go("projects")}
-                onNext={toPreview}
+                onNext={() => toPreview()}
                 busy={pending}
               />
             )}
+            <AlertDialog open={!!clashes} onOpenChange={(o) => !o && setClashes(null)}>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Some names already exist</AlertDialogTitle>
+                  <AlertDialogDescription asChild>
+                    <div className="space-y-2">
+                      <p>Nothing new is made for these: the items go into what is already there.</p>
+                      <ul className="list-disc space-y-1 pl-5">
+                        {clashes?.map((c) => (
+                          <li key={c}>{c}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Change names</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => toPreview(true)}>Continue anyway</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
             {step === "preview" && preview && (
               <PreviewStep preview={preview} onBack={() => go("map")} onStart={begin} busy={pending} />
             )}
@@ -906,6 +973,8 @@ function MapStep({
   setStatuses,
   people,
   setPeople,
+  fields,
+  setFields,
   options,
   setOptions,
   onBack,
@@ -914,6 +983,8 @@ function MapStep({
 }: {
   kind: SourceKind | null;
   data: MappingData;
+  fields: Record<string, FieldTarget>;
+  setFields: React.Dispatch<React.SetStateAction<Record<string, FieldTarget>>>;
   users: ImportOverview["users"];
   statuses: Record<string, Status>;
   setStatuses: React.Dispatch<React.SetStateAction<Record<string, Status>>>;
@@ -937,6 +1008,7 @@ function MapStep({
     <div className="space-y-6">
       <section className="space-y-2">
         <h3 className="text-sm font-medium">Statuses</h3>
+        <p className="text-xs text-muted-foreground">Send each status to a status, a board column, or a new board column made for it.</p>
         {data.statuses.length === 0 ? (
           <p className="text-sm text-muted-foreground">No statuses found. Everything starts as To do.</p>
         ) : (
@@ -944,23 +1016,47 @@ function MapStep({
             {data.statuses.map((s) => (
               <div key={s.name} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
                 <span className="min-w-0 truncate text-sm">{s.name}</span>
-                <Select value={statuses[s.name] ?? s.suggested} onValueChange={(v) => setStatuses((m) => ({ ...m, [s.name]: v as Status }))}>
-                  <SelectTrigger size="sm" className="w-36" aria-label={`Status for ${s.name}`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(STATUS_LABEL) as Status[]).map((k) => (
-                      <SelectItem key={k} value={k}>
-                        {STATUS_LABEL[k]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <StatusDestination
+                  source={s.name}
+                  value={statuses[s.name] ?? s.suggested}
+                  onChange={(v) => setStatuses((m) => ({ ...m, [s.name]: v }))}
+                  existing={data.existing.columns}
+                />
               </div>
             ))}
           </div>
         )}
       </section>
+
+      {data.columns.length > 0 && (
+        <section className="space-y-2" aria-labelledby="other-cols-h">
+          <h3 id="other-cols-h" className="text-sm font-medium">
+            Other columns
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            Columns no built-in field takes. Put each into an existing field, or make a new one right here.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {data.columns.map((c) => (
+              <FieldDestination
+                key={c.name}
+                column={c}
+                value={fields[c.name]}
+                all={fields}
+                existing={data.existing.fields}
+                onChange={(v) =>
+                  setFields((m) => {
+                    const next = { ...m };
+                    if (v) next[c.name] = v;
+                    else delete next[c.name];
+                    return next;
+                  })
+                }
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="space-y-2">
         <h3 className="text-sm font-medium">People</h3>
@@ -1023,7 +1119,18 @@ function MapStep({
 
 /* ─── 5. Preview ───────────────────────────────────────────────────────── */
 
-function PreviewStep({ preview, onBack, onStart, busy }: { preview: PreviewResult; onBack: () => void; onStart: () => void; busy: boolean }) {
+function PreviewStep({
+  preview,
+  onBack,
+  onStart,
+  busy,
+}: {
+  preview: PreviewResult;
+  onBack: () => void;
+  onStart: (duplicates?: "skip" | "import") => void;
+  busy: boolean;
+}) {
+  const d = preview.duplicates;
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-3">
@@ -1103,12 +1210,42 @@ function PreviewStep({ preview, onBack, onStart, busy }: { preview: PreviewResul
           </Table>
         </div>
       </div>
+      {d.count > 0 && (
+        <div className="space-y-2 rounded-lg border border-warning/50 bg-warning/8 p-3.5" data-testid="duplicate-warning" role="alert">
+          <Clash>
+            {d.partial ? "At least " : ""}
+            {d.count.toLocaleString("en-US")} {d.count === 1 ? "item looks like a duplicate" : "items look like duplicates"}: the same title is
+            already in the destination project, or appears more than once
+            {d.partial ? ` (checked the first ${d.scanned.toLocaleString("en-US")} items)` : ""}.
+          </Clash>
+          <ul className="space-y-0.5 pl-5 text-xs text-muted-foreground">
+            {d.examples.map((e) => (
+              <li key={e.key} className="truncate">
+                <span className="font-mono">{e.key}</span> {e.title} ·{" "}
+                {e.reason === "exists" ? `already in ${e.project}` : "repeats in the source"}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p className="text-xs text-muted-foreground">No one gets notifications or emails for imported items. Items imported before are skipped.</p>
       <Nav onBack={onBack}>
-        <Button onClick={onStart} disabled={busy}>
-          <PlayIcon data-icon="inline-start" />
-          {busy ? "Starting…" : "Start import"}
-        </Button>
+        {d.count > 0 ? (
+          <>
+            <Button variant="outline" onClick={() => onStart("skip")} disabled={busy}>
+              Skip duplicates and start
+            </Button>
+            <Button onClick={() => onStart("import")} disabled={busy}>
+              <PlayIcon data-icon="inline-start" />
+              {busy ? "Starting…" : "Import anyway"}
+            </Button>
+          </>
+        ) : (
+          <Button onClick={() => onStart()} disabled={busy}>
+            <PlayIcon data-icon="inline-start" />
+            {busy ? "Starting…" : "Start import"}
+          </Button>
+        )}
       </Nav>
     </div>
   );
@@ -1253,11 +1390,14 @@ function CountsGrid({ counts }: { counts: ImportCounts }) {
     ["Files", counts.attachments],
     ["Labels", counts.labels],
     ["Dependencies", counts.dependencies],
+    ["New board columns", counts.columns ?? 0],
+    ["New fields", counts.fields ?? 0],
+    ["Duplicates skipped", counts.duplicates ?? 0],
     ["Skipped", counts.skipped],
     ["Failed", counts.failed],
   ];
   return (
-    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5">
       {items.map(([label, n]) => (
         <div key={label} className="rounded-md border px-3 py-2">
           <dt className="text-xs text-muted-foreground">{label}</dt>

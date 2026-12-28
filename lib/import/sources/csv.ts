@@ -38,7 +38,7 @@ type Category = "todo" | "in_progress" | "done";
 
 /** Summary of a whole file, built in one pass and cached so each page only loads the chunks it needs. */
 export type CsvIndex = {
-  v: 2;
+  v: 3;
   sig: string;
   projects: SourceProject[];
   statuses: Record<string, SourceStatus[]>;
@@ -53,6 +53,8 @@ export type CsvIndex = {
   sprintState: Record<string, "future" | "active" | "closed">;
   /** Jira account id → display name (for comment authors). */
   personNames: Record<string, string>;
+  /** Rows identical to an earlier row (same id): row index → which repeat it is (2, 3…), so each is its own item. */
+  repeats: Record<number, number>;
 };
 
 const PAGE_SIZE = 50;
@@ -81,6 +83,9 @@ function columnFinder(headers: string[]) {
   };
   return { one, all };
 }
+
+/** Every column index a reader's column map points at. */
+const usedOf = (c: Record<string, number | number[]>) => Object.values(c).flatMap((v) => (Array.isArray(v) ? v : [v])).filter((i) => i >= 0);
 
 const cell = (row: string[], i: number) => (i >= 0 ? (row[i] ?? "").trim() : "");
 const cells = (row: string[], idx: number[]) => idx.map((i) => (row[i] ?? "").trim()).filter(Boolean);
@@ -270,6 +275,8 @@ type RowHead = {
 };
 
 type Reader = {
+  /** Column indexes the preset reads; the rest are offered as custom fields. */
+  used: number[];
   /** Fields this preset needs; check() reports missing ones. */
   required: { label: string; ok: boolean }[];
   head(row: string[], rowIndex: number): RowHead | null;
@@ -315,6 +322,7 @@ function jiraReader(headers: string[]): Reader {
     name || id ? { sourceId: id || name, name: name || id, email: email ? email.toLowerCase() : undefined } : undefined;
 
   return {
+    used: usedOf(c),
     required: [
       { label: "Summary", ok: c.title >= 0 },
       { label: "Issue key", ok: c.key >= 0 },
@@ -437,6 +445,7 @@ function tuleapReader(headers: string[], fileName: string): Reader {
   };
   const projectName = fileName.replace(/\.(csv|xlsx|txt)$/i, "") || "Tuleap tracker";
   return {
+    used: usedOf(c),
     required: [{ label: "title or summary", ok: c.title >= 0 }],
     head(row, i) {
       const title = cell(row, c.title);
@@ -536,6 +545,7 @@ function genericReader(headers: string[], mapping: CsvColumnMapping, fileName: s
     return v || (c.project >= 0 ? "(No project)" : defaultProject);
   };
   return {
+    used: usedOf(c),
     required: [{ label: "a title column", ok: c.title >= 0 }],
     head(row, i) {
       const title = cell(row, c.title);
@@ -599,6 +609,24 @@ export function createCsvAdapter(config: CsvConfig, source: CsvRowSource): Sourc
         : genericReader(source.headers, config.mapping ?? {}, source.name);
   const sig = `${config.kind}|${JSON.stringify(config.kind === "csv" ? (config.mapping ?? {}) : {})}|${source.totalRows}`;
   const chunks = [...source.chunks].sort((a, b) => a.startRow - b.startRow);
+  // Columns no built-in field reads (first of any repeated header name), offered as custom fields.
+  const usedSet = new Set(reader.used);
+  const seenHeaders = new Set<string>();
+  const extraIdx = source.headers
+    .map((h, i) => ({ h: h.trim(), i }))
+    .filter(({ h, i }) => {
+      if (!h || usedSet.has(i) || seenHeaders.has(h.toLowerCase())) return false;
+      seenHeaders.add(h.toLowerCase());
+      return true;
+    });
+  const extrasOf = (row: string[]) => {
+    const out: Record<string, string> = {};
+    for (const { h, i } of extraIdx) {
+      const v = (row[i] ?? "").trim();
+      if (v) out[h] = v.slice(0, 2000);
+    }
+    return Object.keys(out).length ? out : undefined;
+  };
   let indexPromise: Promise<CsvIndex> | null = null;
 
   async function* rowsFrom(start: number): AsyncGenerator<[number, string[]]> {
@@ -619,9 +647,14 @@ export function createCsvAdapter(config: CsvConfig, source: CsvRowSource): Sourc
     const epics: CsvIndex["epics"] = {};
     const personNames: Record<string, string> = {};
     const sprints = new Map<string, { total: number; done: number; order: number }>();
+    const idCount = new Map<string, number>();
+    const repeats: Record<number, number> = {};
     for await (const [i, row] of rowsFrom(0)) {
       const h = reader.head(row, i);
       if (!h) continue;
+      const seenN = (idCount.get(h.id) ?? 0) + 1;
+      idCount.set(h.id, seenN);
+      if (seenN > 1) repeats[i] = seenN;
       const p = projects.get(h.projectId) ?? { id: h.projectId, key: h.projectKey, name: h.projectName ?? h.projectId, issueCount: 0 };
       p.issueCount = (p.issueCount ?? 0) + 1;
       projects.set(h.projectId, p);
@@ -670,8 +703,9 @@ export function createCsvAdapter(config: CsvConfig, source: CsvRowSource): Sourc
     }
     // People also include comment authors we only know by id (Jira).
     return {
-      v: 2,
+      v: 3,
       sig,
+      repeats,
       projects: [...projects.values()],
       statuses: Object.fromEntries([...statuses].map(([k, v]) => [k, [...v.values()]])),
       people: Object.fromEntries([...people].map(([k, v]) => [k, [...v.values()].sort((a, b) => a.name.localeCompare(b.name))])),
@@ -686,7 +720,7 @@ export function createCsvAdapter(config: CsvConfig, source: CsvRowSource): Sourc
   function index(): Promise<CsvIndex> {
     if (!indexPromise) {
       const cached = source.cachedIndex as CsvIndex | undefined;
-      if (cached && cached.v === 2 && cached.sig === sig) indexPromise = Promise.resolve(cached);
+      if (cached && cached.v === 3 && cached.sig === sig) indexPromise = Promise.resolve(cached);
       else
         indexPromise = buildIndex().then(async (idx) => {
           await source.saveIndex?.(idx);
@@ -728,12 +762,46 @@ export function createCsvAdapter(config: CsvConfig, source: CsvRowSource): Sourc
         if (items.length >= PAGE_SIZE) return { items, nextCursor: String(i) };
         const h = reader.head(row, i);
         if (!h || h.projectId !== projectId) continue;
-        items.push(reader.issue(row, i, h, idx));
+        const repeat = idx.repeats[i];
+        const base = reader.issue(row, i, h, idx);
+        const issue = repeat ? { ...base, sourceId: `${base.sourceId}#${repeat}` } : base;
+        const extra = extrasOf(row);
+        items.push(extra ? { ...issue, extra } : issue);
       }
       return { items, nextCursor: null };
     },
     async downloadAttachment() {
       throw new ImportSourceError("Attachments can't be imported from a file.");
+    },
+    async listExtraColumns(projectId) {
+      if (!extraIdx.length) return [];
+      const stats = extraIdx.map(({ h }) => ({ name: h, filled: 0, samples: [] as string[], distinct: new Set<string>(), numbers: 0, dates: 0 }));
+      let scanned = 0;
+      for await (const [i, row] of rowsFrom(0)) {
+        const head = reader.head(row, i);
+        if (!head || head.projectId !== projectId) continue;
+        extraIdx.forEach(({ i: col }, n) => {
+          const v = (row[col] ?? "").trim();
+          if (!v) return;
+          const st = stats[n];
+          st.filled++;
+          if (st.samples.length < 3 && !st.samples.includes(v)) st.samples.push(v.slice(0, 80));
+          if (st.distinct.size <= 50) st.distinct.add(v.slice(0, 200));
+          if (/^-?\d+([.,]\d+)?$/.test(v)) st.numbers++;
+          else if (parseLooseDate(v)) st.dates++;
+        });
+        if (++scanned >= 20_000) break;
+      }
+      return stats
+        .filter((s) => s.filled > 0)
+        .map((s) => ({
+          name: s.name,
+          filled: s.filled,
+          samples: s.samples,
+          distinct: [...s.distinct],
+          suggestedKind:
+            s.numbers === s.filled ? "number" : s.dates === s.filled ? "date" : s.distinct.size <= 12 && s.filled >= s.distinct.size * 2 ? "select" : "text",
+        }));
     },
   };
 }

@@ -823,3 +823,13 @@ their own PostgreSQL. Guides: `docs/self-hosting.md` (Docker) and
 - **Forecast vs deadline** (`lib/timeline.ts`): pace = average done points of the last 3 finished sprints; finish = today + remaining ÷ pace × sprint length. Status: done, on_track, at_risk (< 3 days of slack), late (after the date, or the date passed with work open), unknown (no pace), no_deadline. Shown on release lanes, release cards, release Overview, Reports and the portfolio timeline.
 - **Charts**: release burndown next to the burnup; sprint burnup next to the burndown; project burnup in Reports (scope grows as items are created; ideal line to the target date; dashed forecast to the finish day; "Due" marker); points done per person per sprint (last 6 sprints).
 - **Portfolio timeline** `/reports/timeline` (needs the Reports menu): projects (start → target), releases, sprints, Today line, dashed forecast extension when late, with a table view.
+
+## Import: create destinations in the dropdowns, warn about duplicates
+
+- **Statuses** map to a base status, an existing board column of the destination projects (matched by name), or `{ column, category }` for a new column. The engine creates the column per destination project (`project_statuses`), after the last column of its category; a board with no columns of its own first gets the four standard columns. Imported tasks get `custom_status_id`.
+- **Other columns** (spreadsheets: every column the reader doesn't use, `SourceIssue.extra`) map to custom fields by name: existing, or new with kind text / number / select / date. Values are coerced per kind (numbers, loose dates); new choice values are appended to a select field's options (up to 100).
+- **Name clashes**: a new column or field name that already exists, or two columns into one field, shows an amber note under the dropdown and a "Continue anyway?" dialog before the preview. Continuing uses the existing column / field.
+- **Duplicates**: the preview scans up to 1,000 items (15 s) for titles already in an existing destination project or repeated in the source (items imported before, sub-tasks and epics-as-goals excluded). With any found, Start becomes "Skip duplicates and start" / "Import anyway" (`mapping.duplicates`). Skipped duplicates are counted (`counts.duplicates`, also in `skipped`).
+- Identical spreadsheet rows now each get their own identity (`CsvIndex.repeats`, index v3), so "Import anyway" brings in every copy, while re-importing the same file still skips rows imported before.
+- **Undo** removes the fields it created unless values were entered since, and the board columns it created unless tasks sit in them.
+

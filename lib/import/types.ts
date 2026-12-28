@@ -128,7 +128,24 @@ export type SourceIssue = {
   attachments?: SourceAttachment[];
   createdAt?: string; // ISO
   resolvedAt?: string; // ISO
+  /** Other source columns (spreadsheets): column name → cell text. Imported into fields the admin picks. */
+  extra?: Record<string, string>;
 };
+
+/** A source column that no built-in field reads (spreadsheets), offered for a custom field. */
+export type SourceColumn = {
+  name: string;
+  /** Rows with a value. */
+  filled: number;
+  /** A few example values. */
+  samples: string[];
+  /** Distinct values, up to 51 (more than 50 = too many for a choice list). */
+  distinct: string[];
+  /** Suggested field kind from the values. */
+  suggestedKind: ImportFieldKind;
+};
+
+export type ImportFieldKind = "text" | "number" | "select" | "date";
 
 export type Page<T> = { items: T[]; nextCursor: string | null };
 
@@ -151,6 +168,8 @@ export interface SourceAdapter {
   fetchIssues(projectId: string, cursor: string | null): Promise<Page<SourceIssue>>;
   /** Download one attachment's bytes. Engine skips anything over 4 MB without calling this. */
   downloadAttachment(att: SourceAttachment): Promise<Uint8Array>;
+  /** Columns no built-in field reads (spreadsheets only), for mapping into custom fields. */
+  listExtraColumns?(projectId: string): Promise<SourceColumn[]>;
 }
 
 export class ImportSourceError extends Error {
@@ -164,8 +183,15 @@ export class ImportSourceError extends Error {
 export type ImportMapping = {
   /** Source project id → our project: an existing project id, or "new" with the key and name to create. */
   projects: Record<string, { target: "existing"; projectId: string } | { target: "new"; key: string; name: string }>;
-  /** Source status name → our status. */
-  statuses: Record<string, "todo" | "in_progress" | "blocked" | "done">;
+  /**
+   * Source status name → our status, or a board column (existing, matched by name, or created by the import)
+   * with the status category it counts as.
+   */
+  statuses: Record<string, StatusTarget>;
+  /** Source column → custom field (matched by name in each target project, or created). Absent = not imported. */
+  fields?: Record<string, { name: string; kind: ImportFieldKind }>;
+  /** Items whose title already exists in the target project (or repeats in the source): skip them or import anyway. */
+  duplicates?: "skip" | "import";
   /** Source person id → our user id, or null to leave unassigned (original name is kept in the task notes). */
   people: Record<string, string | null>;
   options: {
@@ -179,5 +205,8 @@ export type ImportMapping = {
     skipDone: boolean;
   };
 };
+
+export type BaseStatus = "todo" | "in_progress" | "blocked" | "done";
+export type StatusTarget = BaseStatus | { column: string; category: BaseStatus };
 
 export const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
