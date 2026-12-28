@@ -10,6 +10,7 @@ import { BurndownChart } from "@/components/planning/burndown-chart";
 import { dayRange } from "@/components/planning/shared";
 import { RetroBoard, SprintGoalEditor, SprintReportView, SprintReviewForm } from "@/components/planning/sprint-page";
 import { requireUser } from "@/lib/auth";
+import { visibleSections } from "@/lib/access";
 import { canAccessProject, getProject, listTasks } from "@/lib/data";
 import { loadBurndown, projectUnit } from "@/lib/planning";
 import { canRunSprints, loadRetro, loadSprint, loadSprintReport } from "@/lib/scrum";
@@ -43,6 +44,7 @@ async function SprintDetail({ params }: { params: PageProps<"/projects/[id]/spri
   if (!sprint || sprint.projectId !== id) notFound();
   const project = await getProject(user, id);
   if (!project) notFound();
+  if (!(await visibleSections(user, [project])).get(id)?.has("backlog")) notFound();
   const { today } = currentPeriods(user.timezone);
   const started = sprint.status !== "planned";
 

@@ -8,25 +8,25 @@ import {
   DownloadIcon,
   PlusIcon,
   RepeatIcon,
+  LayoutListIcon,
   Settings2Icon,
   WorkflowIcon,
 } from "lucide-react";
 import { WorkflowDialog } from "@/components/projects/workflow-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UrlTabs } from "@/components/app/url-tabs";
+import { MembersTab } from "@/components/projects/members-tab";
+import { SectionsDialog } from "@/components/projects/sections-dialog";
+import { visibleSections } from "@/lib/access";
+import type { SectionKey } from "@/lib/nav-items";
 import { EmptyState } from "@/components/page-header";
 import { ProjectDialog } from "@/components/projects/project-dialog";
 import { ProjectBoard } from "@/components/projects/project-board";
 import { StatusesButton } from "@/components/projects/statuses-dialog";
 import { prettyDay } from "@/components/projects/dates";
-import {
-  MemberStack,
-  ProjectMark,
-  ProjectStatusBadge,
-  TONE_CLASS,
-  deadlineLabel,
-} from "@/components/projects/project-bits";
+import { MemberStack, ProjectMark, ProjectStatusBadge, TONE_CLASS, deadlineLabel } from "@/components/projects/project-bits";
 import { TaskDialog } from "@/components/tasks/task-dialog";
 import { TaskList } from "@/components/tasks/task-list";
 import { BacklogTab } from "@/components/planning/backlog-tab";
@@ -66,12 +66,17 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
   const project = await getProject(user, id);
   if (!project) notFound();
 
-  const [tasks, members, allProjects, releases] = await Promise.all([
+  const [tasks, members, allProjects, releases, sectionMap] = await Promise.all([
     listTasks(user, { projectIds: [id], includePaused: true }),
     listMembers(),
     listProjects(user),
     releaseNames(id),
+    visibleSections(user, [project]),
   ]);
+  const sections = sectionMap.get(id) ?? new Set<SectionKey>();
+  const tabOrder: SectionKey[] = ["board", "backlog", "releases", "epics", "bugs", "goals", "recurring", "all", "members"];
+  const shown = tabOrder.filter((k) => sections.has(k));
+  const has = (k: SectionKey) => sections.has(k);
   const { today } = currentPeriods(user.timezone);
   const byId = new Map(members.map((m) => [m.id, m]));
   const projectMembers = project.memberIds.map((mid) => byId.get(mid)).filter((m) => m !== undefined);
@@ -116,14 +121,16 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
             <span className="flex items-center gap-2">
               <MemberStack members={projectMembers} max={6} />
               <span className="tabular-nums">
-                {projectMembers.length} member{projectMembers.length === 1 ? "" : "s"}
+                {projectMembers.length} member
+                {projectMembers.length === 1 ? "" : "s"}
               </span>
             </span>
             {(project.startDate || project.targetDate) && (
               <span className="flex items-center gap-1.5 tabular-nums">
                 <CalendarRangeIcon className="size-3.5" aria-hidden />
                 <span className="sr-only">Schedule:</span>
-                {project.startDate ? prettyDay(project.startDate) : "No start"} – {project.targetDate ? prettyDay(project.targetDate) : "No target"}
+                {project.startDate ? prettyDay(project.startDate) : "No start"} –{" "}
+                {project.targetDate ? prettyDay(project.targetDate) : "No target"}
               </span>
             )}
             {deadline && <span className={cn("font-medium", TONE_CLASS[deadline.tone])}>{deadline.text}</span>}
@@ -136,6 +143,13 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
             </Link>
           </Button>
           <StatusesButton projectId={project.id} canManage={project.canManage} />
+          {project.canManage && (
+            <SectionsDialog projectId={project.id} members={members}>
+              <Button variant="outline" size="sm">
+                <LayoutListIcon /> Sections
+              </Button>
+            </SectionsDialog>
+          )}
           {project.canManage && (
             <WorkflowDialog projectId={project.id}>
               <Button variant="outline" size="sm">
@@ -173,88 +187,151 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
           </div>
         </Stat>
         <Stat label="Recurring this period" value={`${recurringDone}/${recurringActive}`} hint="Checked off today / this week" />
-        <Stat label="Blocked" value={String(blocked)} hint={blocked ? "Needs attention" : "Nothing blocked"} tone={blocked ? "danger" : undefined} />
-        <Stat label="Overdue" value={String(overdue)} hint={overdue ? "Past their due date" : "All on schedule"} tone={overdue ? "danger" : undefined} />
+        <Stat
+          label="Blocked"
+          value={String(blocked)}
+          hint={blocked ? "Needs attention" : "Nothing blocked"}
+          tone={blocked ? "danger" : undefined}
+        />
+        <Stat
+          label="Overdue"
+          value={String(overdue)}
+          hint={overdue ? "Past their due date" : "All on schedule"}
+          tone={overdue ? "danger" : undefined}
+        />
       </dl>
 
       {/* Views */}
-      <Tabs defaultValue="board" className="min-w-0 gap-4">
-        <div className="border-b">
-          <TabsList variant="line" className="h-9 max-w-full justify-start gap-4 overflow-x-auto overflow-y-hidden p-0 [scrollbar-width:none]">
-            <TabsTrigger value="board" className={TAB_CLASS}>
-              Board
-            </TabsTrigger>
-            <TabsTrigger value="backlog" className={TAB_CLASS}>
-              Backlog &amp; sprints
-            </TabsTrigger>
-            <TabsTrigger value="releases" className={TAB_CLASS}>
-              Releases
-            </TabsTrigger>
-            <TabsTrigger value="epics" className={TAB_CLASS}>
-              Epics <TabCount n={openEpics} />
-            </TabsTrigger>
-            <TabsTrigger value="bugs" className={TAB_CLASS}>
-              Bugs <TabCount n={openBugs} />
-            </TabsTrigger>
-            <TabsTrigger value="goals" className={TAB_CLASS}>
-              Goals
-            </TabsTrigger>
-            <TabsTrigger value="recurring" className={TAB_CLASS}>
-              Recurring <TabCount n={recurring.length} />
-            </TabsTrigger>
-            <TabsTrigger value="all" className={TAB_CLASS}>
-              All tasks <TabCount n={tasks.length} />
-            </TabsTrigger>
-          </TabsList>
-        </div>
-        <TabsContent value="board">
-          <ProjectBoard tasks={tasks} projects={choices} members={members} projectId={project.id} today={today} />
-        </TabsContent>
-        <TabsContent value="backlog">
-          <BacklogTab projectId={project.id} canManage={project.canManage} />
-        </TabsContent>
-        <TabsContent value="releases">
-          <ReleasesTab projectId={project.id} canManage={project.canManage} />
-        </TabsContent>
-        <TabsContent value="epics">
-          <EpicsView data={epics} projectId={project.id} projects={choices} members={members} />
-        </TabsContent>
-        <TabsContent value="bugs">
-          <BugsView
-            bugs={bugs}
-            releases={releases}
-            releaseOf={bugReleases(oneOff)}
-            projectId={project.id}
-            projects={choices}
-            members={members}
-            today={today}
-          />
-        </TabsContent>
-        <TabsContent value="goals">
-          <GoalsTab projectId={project.id} canManage={project.canManage} />
-        </TabsContent>
-        <TabsContent value="recurring">
-          {recurring.length ? (
-            <TaskList tasks={recurring} projects={choices} members={members} />
-          ) : (
-            <EmptyState
-              icon={RepeatIcon}
-              title="No recurring tasks"
-              description="Add daily stand-ups, weekly reviews or any routine the team checks off every period."
-              action={
-                <TaskDialog projects={choices} members={members} defaultProjectId={project.id} defaultCadence="daily">
-                  <Button variant="outline">
-                    <PlusIcon /> Add a recurring task
-                  </Button>
-                </TaskDialog>
-              }
-            />
+      {shown.length === 0 ? (
+        <EmptyState
+          icon={LayoutListIcon}
+          title="No sections for you here"
+          description="The project owner has switched off or limited every section of this project."
+        />
+      ) : (
+        <UrlTabs values={shown} defaultValue={shown[0]} className="min-w-0 gap-4">
+          <div className="border-b">
+            <TabsList
+              variant="line"
+              className="h-9 max-w-full justify-start gap-4 overflow-x-auto overflow-y-hidden p-0 [scrollbar-width:none]"
+            >
+              {has("board") && (
+                <TabsTrigger value="board" className={TAB_CLASS}>
+                  Board
+                </TabsTrigger>
+              )}
+              {has("backlog") && (
+                <TabsTrigger value="backlog" className={TAB_CLASS}>
+                  Backlog &amp; sprints
+                </TabsTrigger>
+              )}
+              {has("releases") && (
+                <TabsTrigger value="releases" className={TAB_CLASS}>
+                  Releases
+                </TabsTrigger>
+              )}
+              {has("epics") && (
+                <TabsTrigger value="epics" className={TAB_CLASS}>
+                  Epics <TabCount n={openEpics} />
+                </TabsTrigger>
+              )}
+              {has("bugs") && (
+                <TabsTrigger value="bugs" className={TAB_CLASS}>
+                  Bugs <TabCount n={openBugs} />
+                </TabsTrigger>
+              )}
+              {has("goals") && (
+                <TabsTrigger value="goals" className={TAB_CLASS}>
+                  Goals
+                </TabsTrigger>
+              )}
+              {has("recurring") && (
+                <TabsTrigger value="recurring" className={TAB_CLASS}>
+                  Recurring <TabCount n={recurring.length} />
+                </TabsTrigger>
+              )}
+              {has("all") && (
+                <TabsTrigger value="all" className={TAB_CLASS}>
+                  All tasks <TabCount n={tasks.length} />
+                </TabsTrigger>
+              )}
+              {has("members") && (
+                <TabsTrigger value="members" className={TAB_CLASS}>
+                  Members <TabCount n={project.memberIds.length} />
+                </TabsTrigger>
+              )}
+            </TabsList>
+          </div>
+          {has("board") && (
+            <TabsContent value="board">
+              <ProjectBoard tasks={tasks} projects={choices} members={members} projectId={project.id} today={today} />
+            </TabsContent>
           )}
-        </TabsContent>
-        <TabsContent value="all">
-          <TaskList tasks={tasks} projects={choices} members={members} selectable />
-        </TabsContent>
-      </Tabs>
+          {has("backlog") && (
+            <TabsContent value="backlog">
+              <BacklogTab projectId={project.id} canManage={project.canManage} />
+            </TabsContent>
+          )}
+          {has("releases") && (
+            <TabsContent value="releases">
+              <ReleasesTab projectId={project.id} canManage={project.canManage} />
+            </TabsContent>
+          )}
+          {has("epics") && (
+            <TabsContent value="epics">
+              <EpicsView data={epics} projectId={project.id} projects={choices} members={members} />
+            </TabsContent>
+          )}
+          {has("bugs") && (
+            <TabsContent value="bugs">
+              <BugsView
+                bugs={bugs}
+                releases={releases}
+                releaseOf={bugReleases(oneOff)}
+                projectId={project.id}
+                projects={choices}
+                members={members}
+                today={today}
+              />
+            </TabsContent>
+          )}
+          {has("goals") && (
+            <TabsContent value="goals">
+              <GoalsTab projectId={project.id} canManage={project.canManage} />
+            </TabsContent>
+          )}
+          {has("recurring") && (
+            <TabsContent value="recurring">
+              {recurring.length ? (
+                <TaskList tasks={recurring} projects={choices} members={members} />
+              ) : (
+                <EmptyState
+                  icon={RepeatIcon}
+                  title="No recurring tasks"
+                  description="Add daily stand-ups, weekly reviews or any routine the team checks off every period."
+                  action={
+                    <TaskDialog projects={choices} members={members} defaultProjectId={project.id} defaultCadence="daily">
+                      <Button variant="outline">
+                        <PlusIcon /> Add a recurring task
+                      </Button>
+                    </TaskDialog>
+                  }
+                />
+              )}
+            </TabsContent>
+          )}
+          {has("all") && (
+            <TabsContent value="all">
+              <TaskList tasks={tasks} projects={choices} members={members} selectable />
+            </TabsContent>
+          )}
+          {has("members") && (
+            <TabsContent value="members">
+              <MembersTab projectId={project.id} members={members} />
+            </TabsContent>
+          )}
+        </UrlTabs>
+      )}
     </div>
   );
 }

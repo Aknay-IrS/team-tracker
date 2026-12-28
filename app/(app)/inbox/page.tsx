@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { requireMenu } from "@/lib/access";
 import type { Metadata } from "next";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/page-header";
@@ -21,6 +22,7 @@ export default function Page() {
 
 async function Content() {
   const user = await requireUser();
+  await requireMenu(user, "inbox");
   const res = await listNotifications({ unreadOnly: true, limit: 30 });
   const initial = res.ok ? { items: res.items, hasMore: res.hasMore } : { items: [], hasMore: false };
   return <InboxView initial={initial} timezone={user.timezone} />;

@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { requireMenu } from "@/lib/access";
 import type { Metadata } from "next";
 import { ListTodoIcon, PlusIcon } from "lucide-react";
 import { PageHeader, EmptyState } from "@/components/page-header";
@@ -72,6 +73,7 @@ export default function TasksPage(props: PageProps<"/tasks">) {
 
 async function NewTask() {
   const user = await requireUser();
+  await requireMenu(user, "tasks");
   const [projects, members] = await Promise.all([listProjects(user), listMembers()]);
   return (
     <TaskDialog projects={projects.map(toOption)} members={members}>
@@ -91,6 +93,7 @@ const toOption = (p: { id: string; name: string; color: string; memberIds: strin
 
 async function TasksContent({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requireUser();
+  await requireMenu(user, "tasks");
   const f = parseFilters(await searchParams);
 
   const base: TaskFilters = {

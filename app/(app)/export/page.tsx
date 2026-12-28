@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { requireMenu } from "@/lib/access";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,6 +28,7 @@ export default function ExportPage(props: PageProps<"/export">) {
 
 async function Builder({ searchParams }: { searchParams: PageProps<"/export">["searchParams"] }) {
   const user = await requireUser();
+  await requireMenu(user, "export");
   const [sp, projects] = await Promise.all([searchParams, listProjects(user, { includeArchived: true })]);
   const raw = typeof sp.projects === "string" ? sp.projects : "";
   const visible = new Set(projects.map((p) => p.id));

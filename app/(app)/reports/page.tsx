@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { requireMenu } from "@/lib/access";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { FileBarChartIcon } from "lucide-react";
@@ -35,6 +36,7 @@ export default function Page(props: PageProps<"/reports">) {
 
 async function Content({ searchParams }: { searchParams: PageProps<"/reports">["searchParams"] }) {
   const user = await requireUser();
+  await requireMenu(user, "reports");
   const sp = await searchParams;
   const one = (k: string) => {
     const v = sp[k];

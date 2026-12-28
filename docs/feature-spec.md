@@ -790,3 +790,13 @@ their own PostgreSQL. Guides: `docs/self-hosting.md` (Docker) and
 
 - Per project (Fields & workflow, owner or admin): up to 25 fields of type text, number, pick-list, date or yes/no (`project_fields`, values encrypted in `task_field_values`). A field can be "needed before Done".
 - Workflow rules (`project_transitions`): when set, only listed status moves are allowed. Every status must stay reachable and leavable. Enforced in the task form, status changes, bulk changes, board moves and the REST API (through the same save path). Field changes record `field` activity (webhook field `custom_field`).
+
+## Agile menu, groups, menu rules and project sections
+
+- **Agile in the sidebar** (Tuleap-style project navigation): the projects a person is on (up to 10; admins see the ones they're on), each expanding to its visible sections, its active sprints (to the sprint page) and in-progress releases. Project tabs follow `?tab=` so links open the right one.
+- **Create in context**: the backlog and sprint add box picks a kind (story, task, bug, epic); releases have New item; epics have Story, Task, Bug; the task panel has "Add under this" with the kinds allowed beneath (epic → story, task, bug; story → task, bug, sub-task; task or bug → sub-task). One server action (`createItem`) creates and places the item, and removes it again if placing fails.
+- **Groups** (Admin → Groups): named sets of people. A group added to a project makes everyone in it a member; people added to the group later join automatically, and leave when removed (unless also added by hand). `project_members.direct` tells the two apart, so every existing membership check keeps working.
+- **Members tab**: people (owner, added by hand, via group) and groups; the owner or an admin adds and removes them.
+- **Menu rules** (Admin → Menus): each sidebar menu (Inbox, Tasks, Projects, Agile, Stand-up, Reports, Export, Why) can be switched off, limited to some groups or people, or hidden from some. Hidden menus also send the page back to Today. Admins always see everything. Today and Settings always stay.
+- **Project sections** (project → Sections, owner or admin): the same rules for Board, Backlog & sprints, Releases, Epics, Bugs, Goals, Recurring, All tasks and Members. A switched-off section is hidden from everyone; the owner and admins ignore allow / hide lists. The sprint page follows Backlog & sprints.
+- Tables: `user_groups`, `user_group_members`, `project_groups`, `nav_settings`, `nav_grants` (migration 0008, additive).

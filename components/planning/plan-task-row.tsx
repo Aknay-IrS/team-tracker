@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ArrowRightIcon, CheckIcon, ClockIcon, InboxIcon, Loader2Icon, MoreHorizontalIcon, PlusIcon, RulerIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,10 +22,11 @@ import { PersonAvatar } from "@/components/projects/project-bits";
 import { LogTimeDialog } from "@/components/tasks/log-time-dialog";
 import { useOpenTask } from "@/components/task-panel/use-open-task";
 import { planTask } from "@/app/actions/cycles";
-import { saveTask } from "@/app/actions/work";
+import { createItem } from "@/app/actions/items";
 import { STATUS_LABEL } from "@/lib/constants";
 import type { PlanTask } from "@/lib/planning";
-import { POINT_SCALE, pointsOf, isEstimatedInPoints } from "@/lib/effort";
+import { POINT_SCALE, pointsOf, isEstimatedInPoints, TASK_TYPE_LABEL } from "@/lib/effort";
+import type { TaskType } from "@/lib/db/schema";
 import { PointsChip, TaskTypeIcon } from "@/components/tasks/type-icon";
 import { cn } from "@/lib/utils";
 
@@ -160,29 +162,46 @@ export function PlanTaskRow({
 }
 
 /** Inline "add a task" straight into a cycle (or the backlog when `cycleId` is null). */
-export function QuickAdd({ projectId, cycleId, label }: { projectId: string; cycleId: string | null; label: string }) {
+export function QuickAdd({
+  projectId,
+  cycleId = null,
+  releaseId = null,
+  parentId = null,
+  label,
+  types = ["story", "task", "bug", "epic"],
+  onAdded,
+}: {
+  projectId: string;
+  cycleId?: string | null;
+  releaseId?: string | null;
+  parentId?: string | null;
+  /** Where it goes, for messages: "the backlog", "Sprint 4", "v1.2", "AUTH-12". */
+  label: string;
+  /** Kinds of item that can be created here; the first is picked to start with. */
+  types?: TaskType[];
+  onAdded?: (id: string) => void;
+}) {
   const [title, setTitle] = useState("");
+  const [type, setType] = useState<TaskType>(types[0]);
   const [points, setPoints] = useState<number | null>(null);
   const [pending, start] = useTransition();
-  const inputId = `qa-${cycleId ?? "backlog"}`;
+  const inputId = `qa-${parentId ?? releaseId ?? cycleId ?? "backlog"}`;
+  const kind = TASK_TYPE_LABEL[type].toLowerCase();
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const t = title.trim();
     if (!t) return;
     start(async () => {
-      const res = await saveTask({ title: t, projectId, cadence: "once" });
+      const res = await createItem({ projectId, title: t, type, points, cycleId, releaseId, parentId });
       if (!res.ok || !res.id) {
-        toast.error(res.ok ? "Couldn't add the task." : res.error);
+        toast.error(res.ok ? "Couldn't add it." : res.error);
         return;
-      }
-      if (cycleId || points !== null) {
-        const placed = await planTask({ taskId: res.id, cycleId: cycleId ?? undefined, points: points ?? undefined });
-        if (!placed.ok) toast.error(placed.error);
       }
       setTitle("");
       setPoints(null);
-      toast.success(`Added to ${label}`);
+      toast.success(`${TASK_TYPE_LABEL[type]} added to ${label}`);
+      onAdded?.(res.id);
     });
   }
 
@@ -191,13 +210,28 @@ export function QuickAdd({ projectId, cycleId, label }: { projectId: string; cyc
       <label htmlFor={inputId} className="sr-only">
         New task title for {label}
       </label>
+      {types.length > 1 && (
+        <Select value={type} onValueChange={(v) => setType(v as TaskType)} disabled={pending}>
+          <SelectTrigger size="sm" className="h-8 w-[6.5rem] shrink-0" aria-label={`Kind of item to add to ${label}`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {types.map((t) => (
+              <SelectItem key={t} value={t}>
+                <TaskTypeIcon type={t} showTask />
+                {TASK_TYPE_LABEL[t]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
       <div className="relative min-w-0 flex-1 basis-48">
         <PlusIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input
           id={inputId}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Add a task…"
+          placeholder={`Add ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind}…`}
           maxLength={300}
           className="h-8 border-transparent bg-transparent pl-8 shadow-none hover:bg-muted/60 focus-visible:bg-background"
           disabled={pending}

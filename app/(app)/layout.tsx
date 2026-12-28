@@ -15,6 +15,11 @@ import { getBuddyAllowed } from "@/components/buddy/allowed";
 import { isLicenceIssuer } from "@/lib/license-issuer";
 import { getCurrentUser } from "@/lib/auth";
 import { getBrand } from "@/lib/brand";
+import { SidebarGroup, SidebarMenu, SidebarMenuSkeleton } from "@/components/ui/sidebar";
+import { AgileNav } from "@/components/app/agile-nav";
+import { visibleMenus } from "@/lib/access";
+import { MENU_ITEMS } from "@/lib/nav-items";
+import { loadAgileNav } from "@/lib/agile-nav";
 
 /**
  * Authenticated shell. The frame (sidebar + header) is static and prerenders;
@@ -25,6 +30,21 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <SidebarProvider>
       <AppSidebar
+        mainSlot={
+          <Suspense fallback={<NavSkeleton />}>
+            <MainNav />
+          </Suspense>
+        }
+        agileSlot={
+          <Suspense fallback={null}>
+            <AgileNavSlot />
+          </Suspense>
+        }
+        accountSlot={
+          <Suspense fallback={<NavGroup items="account" label="Account" hide={["/why"]} />}>
+            <AccountNav />
+          </Suspense>
+        }
         adminSlot={
           <Suspense fallback={null}>
             <AdminNav />
@@ -62,6 +82,48 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         </Suspense>
       </SidebarInset>
     </SidebarProvider>
+  );
+}
+
+/** Menu hrefs this person has switched off (Admin → Menus). */
+async function hiddenHrefs() {
+  const user = await getCurrentUser();
+  if (!user) return { user: null, hidden: [] as string[], menus: new Set<string>() };
+  const menus = await visibleMenus(user);
+  const hidden = MENU_ITEMS.filter((m) => m.href && !menus.has(m.key)).map((m) => m.href);
+  return { user, hidden, menus: menus as Set<string> };
+}
+
+async function MainNav() {
+  const { hidden } = await hiddenHrefs();
+  return <NavGroup items="main" hide={hidden} />;
+}
+
+async function AccountNav() {
+  const { hidden } = await hiddenHrefs();
+  return <NavGroup items="account" label="Account" hide={hidden} />;
+}
+
+async function AgileNavSlot() {
+  const { user, menus } = await hiddenHrefs();
+  if (!user || !menus.has("agile")) return null;
+  const { projects, more } = await loadAgileNav(user);
+  return (
+    <Suspense fallback={null}>
+      <AgileNav projects={projects} more={more} />
+    </Suspense>
+  );
+}
+
+function NavSkeleton() {
+  return (
+    <SidebarGroup>
+      <SidebarMenu>
+        {Array.from({ length: 7 }).map((_, i) => (
+          <SidebarMenuSkeleton key={i} showIcon />
+        ))}
+      </SidebarMenu>
+    </SidebarGroup>
   );
 }
 

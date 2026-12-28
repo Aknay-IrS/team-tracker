@@ -11,6 +11,8 @@ import {
   PlugIcon,
   LayoutDashboardIcon,
   ListTodoIcon,
+  ListChecksIcon,
+  GroupIcon,
   ScrollTextIcon,
   Settings2Icon,
   SparklesIcon,
@@ -38,6 +40,7 @@ import {
 } from "@/components/ui/sidebar";
 import { LogoMark } from "@/components/brand/logo";
 import { useBrandMark } from "@/components/brand/brand-context";
+import { useHydrated } from "./use-hydrated";
 
 const NAV = {
   main: [
@@ -55,6 +58,8 @@ const NAV = {
   ],
   admin: [
     { href: "/admin", label: "Users", icon: UsersIcon },
+    { href: "/admin/groups", label: "Groups", icon: GroupIcon },
+    { href: "/admin/menus", label: "Menus", icon: ListChecksIcon },
     { href: "/admin/settings", label: "Workspace", icon: SlidersHorizontalIcon },
     { href: "/admin/branding", label: "Branding", icon: PaletteIcon },
     { href: "/admin/integrations", label: "Integrations", icon: PlugIcon },
@@ -78,14 +83,16 @@ function isActive(pathname: string, href: string) {
   return !ALL_HREFS.some((h) => h.length > href.length && h.startsWith(href + "/") && matches(pathname, h));
 }
 
-export function NavGroup({ label, items }: { label?: string; items: keyof typeof NAV }) {
-  const pathname = usePathname();
+export function NavGroup({ label, items, hide }: { label?: string; items: keyof typeof NAV; hide?: string[] }) {
+  const hydrated = useHydrated();
+  const path = usePathname();
+  const pathname = hydrated ? path : ""; // the static shell doesn't know a dynamic page's URL
   return (
     <SidebarGroup>
       {label && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
       <SidebarGroupContent>
         <SidebarMenu>
-          {NAV[items].map((item) => {
+          {NAV[items].filter((item) => !hide?.includes(item.href)).map((item) => {
             const active = isActive(pathname, item.href);
             return (
               <SidebarMenuItem key={item.href}>
@@ -104,7 +111,19 @@ export function NavGroup({ label, items }: { label?: string; items: keyof typeof
   );
 }
 
-export function AppSidebar({ adminSlot, userSlot }: { adminSlot: React.ReactNode; userSlot: React.ReactNode }) {
+export function AppSidebar({
+  mainSlot,
+  agileSlot,
+  adminSlot,
+  accountSlot,
+  userSlot,
+}: {
+  mainSlot: React.ReactNode;
+  agileSlot: React.ReactNode;
+  adminSlot: React.ReactNode;
+  accountSlot: React.ReactNode;
+  userSlot: React.ReactNode;
+}) {
   const brand = useBrandMark();
   return (
     <Sidebar collapsible="icon" variant="sidebar">
@@ -126,9 +145,10 @@ export function AppSidebar({ adminSlot, userSlot }: { adminSlot: React.ReactNode
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <NavGroup items="main" />
+        {mainSlot}
+        {agileSlot}
         {adminSlot}
-        <NavGroup items="account" label="Account" />
+        {accountSlot}
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border">{userSlot}</SidebarFooter>
       <SidebarRail />

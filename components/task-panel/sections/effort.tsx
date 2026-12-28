@@ -17,11 +17,12 @@ import {
   type EffortData,
 } from "@/app/actions/effort";
 import type { TaskType } from "@/lib/db/schema";
-import { POINT_SCALE, TASK_TYPES, TASK_TYPE_LABEL, formatMinutes, parseEstimate, percent, remainingOf, variance } from "@/lib/effort";
+import { CHILD_TYPES, POINT_SCALE, TASK_TYPES, TASK_TYPE_LABEL, formatMinutes, parseEstimate, percent, remainingOf, variance } from "@/lib/effort";
 import { cn } from "@/lib/utils";
 import type { TaskSectionProps } from "../types";
 import { announceTaskActivity, useActivitySignal } from "./activity";
 import { TaskSection } from "../task-section";
+import { QuickAdd } from "@/components/planning/plan-task-row";
 
 const NONE = "__none";
 const CUSTOM = "__custom";
@@ -68,6 +69,21 @@ export function EffortSection({ taskId, canEdit }: TaskSectionProps) {
       {data && (
         // Re-mount the inputs when the saved values change, so their text follows the server.
         <EffortFields key={`${data.points}|${data.estimateMinutes}|${data.remainingMinutes}`} data={data} taskId={taskId} disabled={disabled} run={run} />
+      )}
+      {data?.projectId && canEdit && CHILD_TYPES[data.type].length > 0 && (
+        <div className="mt-3 rounded-lg border border-dashed" data-testid="add-child">
+          <p className="px-3 pt-2 text-xs font-medium text-muted-foreground">Add under this {TASK_TYPE_LABEL[data.type].toLowerCase()}</p>
+          <QuickAdd
+            projectId={data.projectId}
+            parentId={taskId}
+            types={CHILD_TYPES[data.type]}
+            label={`this ${TASK_TYPE_LABEL[data.type].toLowerCase()}`}
+            onAdded={() => {
+              announceTaskActivity(taskId);
+              reload();
+            }}
+          />
+        </div>
       )}
     </TaskSection>
   );

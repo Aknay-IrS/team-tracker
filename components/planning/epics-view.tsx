@@ -196,6 +196,11 @@ function EpicCard({
             {e.children.length ? `${expanded ? "Hide" : "Show"} ${plural(e.children.length, "item")}` : "Nothing under it"}
           </Button>
           <div className="ml-auto flex gap-1.5">
+            <TaskDialog projects={projects} members={members} defaultProjectId={projectId} defaultWorkType="task" onCreated={linkUnder}>
+              <Button variant="ghost" size="sm" className="h-7 text-xs">
+                <PlusIcon /> Task
+              </Button>
+            </TaskDialog>
             <TaskDialog projects={projects} members={members} defaultProjectId={projectId} defaultWorkType="bug" onCreated={linkUnder}>
               <Button variant="ghost" size="sm" className="h-7 text-xs">
                 <PlusIcon /> Bug

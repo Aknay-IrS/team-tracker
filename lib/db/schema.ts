@@ -147,6 +147,8 @@ export const projectMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+    /** false = only here because a group assigned to the project includes them. */
+    direct: boolean("direct").notNull().default(true),
   },
   (t) => [primaryKey({ columns: [t.projectId, t.userId] }), index("members_user_idx").on(t.userId)],
 );
@@ -888,3 +890,70 @@ export const projectTransitions = pgTable(
 
 export type RetroKind = (typeof retroKindEnum.enumValues)[number];
 export type FieldKind = (typeof fieldKindEnum.enumValues)[number];
+
+/* ─── Groups and menu / section access ─────────────────────────────────────── */
+
+/** Named sets of people an admin builds ("QA team"), used for project access and menu rules. */
+export const userGroups = pgTable("user_groups", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  description: text("description"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const userGroupMembers = pgTable(
+  "user_group_members",
+  {
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => userGroups.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index("user_group_members_user_idx").on(t.userId)],
+);
+
+/** A group assigned to a project: everyone in the group can see the project, like a member. */
+export const projectGroups = pgTable(
+  "project_groups",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => userGroups.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.groupId] }), index("project_groups_group_idx").on(t.groupId)],
+);
+
+/**
+ * On/off switch for a menu item or a project section.
+ * `scope` is "app" for the sidebar menus, or a project id for that project's sections. No row = on.
+ */
+export const navSettings = pgTable(
+  "nav_settings",
+  {
+    scope: text("scope").notNull(),
+    item: text("item").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+  },
+  (t) => [primaryKey({ columns: [t.scope, t.item] })],
+);
+
+/**
+ * Who may see a menu item or section. "allow" rows make it visible only to those people and groups;
+ * "deny" rows hide it from them. No rows = everyone who can reach it.
+ */
+export const navGrants = pgTable(
+  "nav_grants",
+  {
+    scope: text("scope").notNull(),
+    item: text("item").notNull(),
+    subjectKind: text("subject_kind").notNull(), // "user" | "group"
+    subjectId: uuid("subject_id").notNull(),
+    effect: text("effect").notNull(), // "allow" | "deny"
+  },
+  (t) => [primaryKey({ columns: [t.scope, t.item, t.subjectKind, t.subjectId] })],
+);

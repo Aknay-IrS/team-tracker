@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { requireMenu } from "@/lib/access";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ArchiveIcon, FolderKanbanIcon, PlusIcon } from "lucide-react";
@@ -44,6 +45,7 @@ type SP = PageProps<"/projects">["searchParams"];
 
 async function HeaderActions({ searchParams }: { searchParams: SP }) {
   const [user, sp, members] = await Promise.all([requireUser(), searchParams, listMembers()]);
+  await requireMenu(user, "projects");
   const archived = sp.archived === "1";
   return (
     <>
@@ -64,6 +66,7 @@ async function HeaderActions({ searchParams }: { searchParams: SP }) {
 
 async function ProjectGrid({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
+  await requireMenu(user, "projects");
   const sp = await searchParams;
   const [projects, members] = await Promise.all([
     listProjects(user, { includeArchived: sp.archived === "1" }),

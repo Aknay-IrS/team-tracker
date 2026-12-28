@@ -65,7 +65,7 @@ export function ProjectDialog({ members, project, currentUserId, children }: Pro
     status: (project?.status ?? "active") as ProjectStatus,
     startDate: project?.startDate ?? "",
     targetDate: project?.targetDate ?? "",
-    memberIds: new Set(project?.memberIds ?? [currentUserId]),
+    memberIds: new Set(project?.directMemberIds ?? project?.memberIds ?? [currentUserId]),
   });
   const [form, setForm] = useState(initial);
   const set = <K extends keyof ReturnType<typeof initial>>(k: K, v: ReturnType<typeof initial>[K]) =>

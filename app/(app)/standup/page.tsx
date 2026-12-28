@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { requireMenu } from "@/lib/access";
 import type { Metadata } from "next";
 import { UsersRoundIcon } from "lucide-react";
 import { EmptyState, PageHeader } from "@/components/page-header";
@@ -29,6 +30,7 @@ const weekday = (k: string) => parseDay(k).toLocaleDateString("en-GB", { weekday
 
 async function Content({ searchParams }: { searchParams: PageProps<"/standup">["searchParams"] }) {
   const user = await requireUser();
+  await requireMenu(user, "standup");
   const sp = await searchParams;
   const one = (k: string) => {
     const v = sp[k];

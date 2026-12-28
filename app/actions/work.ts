@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/lib/db";
+import { syncProjectMembers } from "@/lib/access";
 import { requireUser, type CurrentUser } from "@/lib/auth";
 import { decrypt, encrypt, encryptOpt } from "@/lib/crypto";
 import { canAccessProject, canAccessTask, canManageProject, ctx } from "@/lib/data";
@@ -403,6 +404,8 @@ export async function saveProject(input: ProjectInput): Promise<ActionResult> {
   if (valid.length) {
     await db.insert(schema.projectMembers).values(valid.map((u) => ({ projectId: id!, userId: u.id })));
   }
+  // People who come from a group assigned to the project stay members.
+  await syncProjectMembers(id);
 
   changed();
   return { ok: true, id };

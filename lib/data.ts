@@ -30,7 +30,12 @@ export type ProjectView = {
   startDate: string | null;
   targetDate: string | null;
   createdAt: Date;
+  /** Everyone who can see the project: added by hand or through a group. */
   memberIds: string[];
+  /** Only the people added by hand (what the Manage dialog edits). */
+  directMemberIds: string[];
+  /** Groups assigned to the project. */
+  groupIds: string[];
   taskCount: number;
   doneCount: number;
   canManage: boolean;
@@ -153,7 +158,7 @@ export async function listProjects(user: CurrentUser, opts: { includeArchived?: 
   if (!rows.length) return [];
   const projectIds = rows.map((r) => r.id);
 
-  const [members, counts] = await Promise.all([
+  const [members, counts, groups] = await Promise.all([
     db.select().from(schema.projectMembers).where(inArray(schema.projectMembers.projectId, projectIds)),
     db
       .select({
@@ -164,6 +169,7 @@ export async function listProjects(user: CurrentUser, opts: { includeArchived?: 
       .from(schema.tasks)
       .where(inArray(schema.tasks.projectId, projectIds))
       .groupBy(schema.tasks.projectId),
+    db.select().from(schema.projectGroups).where(inArray(schema.projectGroups.projectId, projectIds)),
   ]);
 
   return rows
@@ -182,6 +188,8 @@ export async function listProjects(user: CurrentUser, opts: { includeArchived?: 
         targetDate: p.targetDate,
         createdAt: p.createdAt,
         memberIds: members.filter((m) => m.projectId === p.id).map((m) => m.userId),
+        directMemberIds: members.filter((m) => m.projectId === p.id && m.direct).map((m) => m.userId),
+        groupIds: groups.filter((g) => g.projectId === p.id).map((g) => g.groupId),
         taskCount: c?.total ?? 0,
         doneCount: c?.done ?? 0,
         canManage: user.role === "admin" || p.ownerId === user.id,

@@ -213,10 +213,20 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           ],
         },
         {
+          title: "Agile menu and creating work where you are",
+          points: [
+            "The Agile group in the sidebar lists the projects you're on. Open one to jump to its Board, Backlog and sprints, Releases, Epics, Bugs, Goals or Members, and to its current sprints and releases.",
+            "Create work where you stand: the backlog and every sprint have an add box with a kind picker (story, task, bug, epic). A release has New item. An epic has Story, Task and Bug. A story or task's panel has Add under this, under Type and effort.",
+            "Members lists who is on the project, added by hand or through a group. Only people on a project can see it and everything in it; admins see every project. The owner or an admin adds and removes people and groups there.",
+            "Sections (owner or admin) switches a project's sections off, or shows a section only to some groups or people, or hides it from some.",
+          ],
+        },
+        {
           title: "Releases",
           points: [
             "A release is a version you ship, like v1.4. The owner or an admin creates one with New release and can give it a start and a release date.",
-            "Add items puts epics, stories, bugs or tasks in a release. Their children come along, so putting an epic in v1.4 puts its stories in too. You can also pick a release in a task's panel, under Planning.",
+            "New item creates a story, task, bug or epic straight in the release. Add existing puts epics, stories, bugs or tasks already in the project into it.",
+            "Children come along, so putting an epic in v1.4 puts its stories in too. You can also pick a release in a task's panel, under Planning.",
             "Each release shows items done, points done, epics and stories done, open and fixed bugs, and the sprints that hold its work. Burnup shows work done each day against everything in the release.",
             "Start work marks a release in progress. Mark released ships it: release notes are drafted from the work that's done (What's new, Fixed, Not finished). Open Release notes to edit, copy or redraft them.",
             "A shipped release is locked. Reopen it to change what's in it.",

@@ -7,6 +7,7 @@ import {
   ChevronDownIcon,
   CopyIcon,
   FileTextIcon,
+  ListPlusIcon,
   Loader2Icon,
   MoreHorizontalIcon,
   PackageCheckIcon,
@@ -63,6 +64,7 @@ import { nextReleaseName } from "@/lib/release-name";
 import { cn } from "@/lib/utils";
 import { BurndownChart } from "./burndown-chart";
 import { ReleaseDialog } from "./release-dialog";
+import { QuickAdd } from "./plan-task-row";
 import { ProgressBar, plural, pts } from "./shared";
 
 const STATUS_LABEL: Record<ReleaseStatus, string> = { planned: "Planned", in_progress: "In progress", released: "Released" };
@@ -148,6 +150,7 @@ function ReleaseCard({
   projectId: string;
 }) {
   const [panel, setPanel] = useState<"items" | "burnup" | null>(r.status === "in_progress" ? "items" : null);
+  const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
   const [picking, setPicking] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -348,12 +351,28 @@ function ReleaseCard({
             <FileTextIcon /> Release notes
           </Button>
           {!shipped && (
-            <Button variant="outline" size="sm" className="ml-auto h-7 text-xs" onClick={() => setPicking(true)}>
-              <PlusIcon /> Add items
-            </Button>
+            <div className="ml-auto flex gap-1.5">
+              <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setPicking(true)}>
+                <ListPlusIcon /> Add existing
+              </Button>
+              <Button
+                size="sm"
+                className="h-7 text-xs"
+                aria-expanded={adding}
+                onClick={() => setAdding((x) => !x)}
+              >
+                <PlusIcon /> New item
+              </Button>
+            </div>
           )}
         </div>
       </div>
+
+      {adding && !shipped && (
+        <div className="border-t bg-muted/20">
+          <QuickAdd projectId={projectId} releaseId={r.id} label={r.name} onAdded={() => setPanel("items")} />
+        </div>
+      )}
 
       {panel === "burnup" && r.burnup && (
         <div className="border-t px-4 py-4">
