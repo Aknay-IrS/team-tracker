@@ -181,45 +181,64 @@
   }
 }
 
-/* ─── User guide illustrations ─────────────────────────────────────────────
-   The board card walks To do → Doing → Done (104 user units per column), then
-   gets its tick. Everything stops for people who ask for less motion. */
-@keyframes tt-guide-card {
-  0%, 12% { transform: translate(0, 0); }
-  28%, 42% { transform: translate(104px, -2px); }
-  58%, 88% { transform: translate(208px, 0); }
-  94% { transform: translate(208px, 0); opacity: 1; }
-  97% { transform: translate(208px, 0); opacity: 0; }
-  98% { transform: translate(0, 0); opacity: 0; }
-  100% { transform: translate(0, 0); opacity: 1; }
+/* ─── User guide: hero board ────────────────────────────────────────────────
+   One 9 s story. WEB-12 is picked up (lift), carried one column (translate by its own width + the 0.75rem
+   gap), put down, carried again, then lands in Done: the check pops, the Done count and the sprint bar
+   update and a notice slides in. Frozen on the last frame for people who ask for less motion. */
+@keyframes tt-hero-card {
+  0%, 10% { transform: translateX(0); opacity: 1; }
+  15%, 28% { transform: translateX(0); }
+  36%, 50% { transform: translateX(calc(100% + 0.75rem)); }
+  58%, 90% { transform: translateX(calc(200% + 1.5rem)); opacity: 1; }
+  95% { transform: translateX(calc(200% + 1.5rem)); opacity: 0; }
+  96% { transform: translateX(0); opacity: 0; }
+  100% { transform: translateX(0); opacity: 1; }
 }
-@keyframes tt-guide-hand {
-  0%, 6% { transform: translate(14px, 16px); opacity: 0; }
-  10%, 12% { transform: translate(0, 0); opacity: 1; }
-  28%, 42% { transform: translate(104px, -2px); opacity: 1; }
-  58% { transform: translate(208px, 0); opacity: 1; }
-  66%, 100% { transform: translate(222px, 18px); opacity: 0; }
+@keyframes tt-hero-lift {
+  0%, 11% { transform: none; box-shadow: none; }
+  14%, 34% { transform: translateY(-3px) rotate(-2.5deg) scale(1.03); box-shadow: 0 14px 28px -10px rgb(0 0 0 / 0.28); }
+  38%, 41% { transform: none; box-shadow: none; }
+  44%, 56% { transform: translateY(-3px) rotate(2deg) scale(1.03); box-shadow: 0 14px 28px -10px rgb(0 0 0 / 0.28); }
+  60%, 100% { transform: none; box-shadow: none; }
 }
-@keyframes tt-guide-tick {
-  0%, 60% { stroke-dashoffset: 12; }
-  68%, 100% { stroke-dashoffset: 0; }
+@keyframes tt-hero-cursor {
+  0%, 6% { opacity: 0; transform: translate(10px, 10px); }
+  11%, 56% { opacity: 1; transform: translate(0, 0); }
+  64%, 100% { opacity: 0; transform: translate(10px, 12px); }
 }
-@keyframes tt-guide-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
+@keyframes tt-hero-check {
+  0%, 60% { transform: scale(0); }
+  64% { transform: scale(1.25); }
+  67%, 100% { transform: scale(1); }
 }
-@keyframes tt-guide-twinkle {
-  0%, 100% { opacity: 0.35; transform: scale(0.8); }
-  50% { opacity: 1; transform: scale(1.15); }
+@keyframes tt-hero-a { 0%, 61% { opacity: 1; transform: none; } 64%, 95% { opacity: 0; transform: translateY(-4px); } 98%, 100% { opacity: 1; transform: none; } }
+@keyframes tt-hero-b { 0%, 61% { opacity: 0; transform: translateY(4px); } 64%, 95% { opacity: 1; transform: none; } 98%, 100% { opacity: 0; transform: translateY(4px); } }
+@keyframes tt-hero-bar { 0%, 61% { transform: scaleX(0.4375); } 68%, 95% { transform: scaleX(0.625); } 100% { transform: scaleX(0.4375); } }
+@keyframes tt-hero-toast {
+  0%, 63% { opacity: 0; transform: translate(-50%, 8px) scale(0.96); }
+  67%, 88% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  93%, 100% { opacity: 0; transform: translate(-50%, 4px) scale(0.98); }
 }
-.tt-guide-card { animation: tt-guide-card 6s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
-.tt-guide-hand { animation: tt-guide-hand 6s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
-.tt-guide-tick { stroke-dasharray: 12; animation: tt-guide-tick 6s ease-out infinite; }
-.tt-guide-float { animation: tt-guide-float 4s ease-in-out infinite; }
-.tt-guide-twinkle { animation: tt-guide-twinkle 2.4s ease-in-out infinite; }
+.tt-hero-card { animation: tt-hero-card 9s cubic-bezier(0.7, 0, 0.3, 1) infinite; }
+.tt-hero-lift { animation: tt-hero-lift 9s cubic-bezier(0.34, 1.4, 0.64, 1) infinite; }
+.tt-hero-cursor { animation: tt-hero-cursor 9s ease-in-out infinite; }
+.tt-hero-check { animation: tt-hero-check 9s ease-out infinite; }
+.tt-hero-count-a { animation: tt-hero-a 9s ease-out infinite; }
+.tt-hero-count-b { animation: tt-hero-b 9s ease-out infinite; }
+.tt-hero-bar { animation: tt-hero-bar 9s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.tt-hero-toast { animation: tt-hero-toast 9s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+
+@keyframes tt-ping-soft {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 45%, transparent); }
+  70%, 100% { box-shadow: 0 0 0 8px transparent; }
+}
+.tt-ping { animation: tt-ping-soft 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+
 @media (prefers-reduced-motion: reduce) {
-  .tt-guide-card, .tt-guide-hand, .tt-guide-tick, .tt-guide-float, .tt-guide-twinkle { animation: none; }
-  .tt-guide-card { transform: translate(208px, 0); }
-  .tt-guide-hand { opacity: 0; }
-  .tt-guide-tick { stroke-dashoffset: 0; }
+  .tt-hero-card, .tt-hero-lift, .tt-hero-cursor, .tt-hero-check, .tt-hero-count-a, .tt-hero-count-b,
+  .tt-hero-bar, .tt-hero-toast, .tt-ping { animation: none; }
+  .tt-hero-card { transform: translateX(calc(200% + 1.5rem)); }
+  .tt-hero-cursor, .tt-hero-count-a, .tt-hero-toast { opacity: 0; }
+  .tt-hero-count-b { opacity: 1; }
+  .tt-hero-bar { transform: scaleX(0.625); }
 }

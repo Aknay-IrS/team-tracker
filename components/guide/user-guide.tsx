@@ -2,25 +2,17 @@
 
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import {
-  BookOpenIcon,
-  GitBranchIcon,
-  LayoutGridIcon,
-  RocketIcon,
-  SearchIcon,
-  ServerIcon,
-  ShieldCheckIcon,
-  UsersRoundIcon,
-  XIcon,
-} from "lucide-react";
+import { ArrowRightIcon, SearchIcon, XIcon } from "lucide-react";
 import { UrlTabs } from "@/components/app/url-tabs";
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { GUIDES, ROLE_TABLE, ROLE_TABLE_NOTE, ROLES, TERMS, WORKFLOWS, type Guide } from "@/lib/guide";
-import { BoardScene, Reveal } from "./illustrations";
-import { Glossary, GuideCard, GuideStepper, RoleCard, RolePicker, RoleTable, ScreenList, WorkflowDiagram, type Screen } from "./guide-parts";
+import { Reveal, RoleArt } from "./illustrations";
+import { HeroScene } from "./hero-scene";
+import { GuideStepper, GuideToc, ProgressRing } from "./stepper";
+import { Glossary, RoleCard, RolePicker, RoleTable, ScreenList, WorkflowDiagram, useGuideProgress, type Screen } from "./guide-parts";
 
 const TABS = ["start", "roles", "how", "install", "flows", "terms", "screens"] as const;
 const TAB_CLASS =
@@ -105,7 +97,7 @@ export function UserGuide({ isAdmin, screens }: { isAdmin: boolean; screens: Scr
             <Roles />
           </TabsContent>
           <TabsContent className={PANEL} value="how">
-            <GuidePicker guides={useGuides} tab="how" />
+            <GuidePicker guides={useGuides} tab="how" label="Guides" />
           </TabsContent>
           <TabsContent className={PANEL} value="install">
             <div className="mb-5 max-w-3xl space-y-2 text-sm text-muted-foreground">
@@ -115,7 +107,7 @@ export function UserGuide({ isAdmin, screens }: { isAdmin: boolean; screens: Scr
                 <code className="rounded bg-muted px-1 py-0.5 text-xs">docs/deploy-own-cloud.md</code>.
               </p>
             </div>
-            <GuidePicker guides={installGuides} tab="install" />
+            <GuidePicker guides={installGuides} tab="install" label="Install & deploy" />
             <div className="mt-8">
               <WorkflowDiagram flow={WORKFLOWS.find((w) => w.id === "install-flow")!} />
             </div>
@@ -146,153 +138,176 @@ function Roles() {
   const params = useSearchParams();
   const role = ROLES.find((r) => r.id === params.get("role")) ?? ROLES[0];
   return (
-    <div className="space-y-6">
-      <div className="space-y-3">
-        <p className="text-base text-muted-foreground">Tap who you are to see what you can do. You can be more than one, like a project owner who is also the Scrum Master.</p>
-        <RolePicker roles={ROLES} current={role.id} onPick={(id) => go("roles", undefined, undefined, id)} />
+    <div className="space-y-12">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[19rem_minmax(0,1fr)]">
+        <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+          <p className="text-[15px] text-muted-foreground">Pick who you are. You can be more than one, like a project owner who is also the Scrum Master.</p>
+          <RolePicker roles={ROLES} current={role.id} onPick={(id) => go("roles", undefined, undefined, id)} />
+        </div>
+        <RoleCard key={role.id} role={role} onGuide={(g) => go(g.startsWith("install") ? "install" : "how", g)} />
       </div>
-      <RoleCard key={role.id} role={role} onGuide={(g) => go(g.startsWith("install") ? "install" : "how", g)} />
-      <section aria-labelledby="compare" className="space-y-3">
-        <h2 id="compare" className="text-sm font-medium">
-          All roles side by side
-        </h2>
+      <Reveal as="section" className="space-y-4">
+        <h2 className="font-display text-xl">All roles side by side</h2>
         <RoleTable roles={ROLES} rows={ROLE_TABLE} note={ROLE_TABLE_NOTE} />
-      </section>
+      </Reveal>
     </div>
   );
 }
 
-function GuidePicker({ guides, tab }: { guides: Guide[]; tab: "how" | "install" }) {
+function GuidePicker({ guides, tab, label }: { guides: Guide[]; tab: "how" | "install"; label: string }) {
   const params = useSearchParams();
   const asked = params.get("guide");
   const current = guides.find((g) => g.id === asked) ?? guides[0];
   const n = Number(params.get("step"));
   const start = current.id === asked && Number.isInteger(n) && n >= 1 && n <= current.steps.length ? n - 1 : 0;
   return (
-    <div className="grid min-w-0 gap-5 lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <nav aria-label="Guides" className="order-last space-y-2 lg:order-none">
-        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase lg:hidden">All guides</p>
-        {guides.map((g) => (
-          <GuideCard key={g.id} guide={g} active={g.id === current.id} onOpen={() => go(tab, g.id)} />
-        ))}
-      </nav>
-      {/* key: a different guide starts at its first step */}
+    <div className="grid min-w-0 gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-14">
+      <GuideToc guides={guides} current={current.id} label={label} onOpen={(id) => go(tab, id)} />
+      {/* key: a different guide (or step link) starts fresh */}
       <GuideStepper key={`${current.id}:${start}`} guide={current} start={start} />
     </div>
   );
 }
 
+function PathRow({ n, guide, who }: { n: number; guide: Guide; who: string }) {
+  const { done } = useGuideProgress(guide.id);
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => go("how", guide.id)}
+        className="group grid w-full grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 text-left outline-none transition-colors duration-200 hover:bg-muted/40 focus-visible:bg-muted/40 sm:grid-cols-[3rem_minmax(0,1fr)_9rem_auto]"
+      >
+        <span className="font-mono text-sm text-muted-foreground tabular-nums">{String(n).padStart(2, "0")}</span>
+        <span className="min-w-0">
+          <span className="block font-medium">{guide.title}</span>
+          <span className="block truncate text-sm text-muted-foreground">{guide.summary}</span>
+        </span>
+        <span className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
+          <ProgressRing done={done.size} total={guide.steps.length} size={16} />
+          {done.size ? `${done.size} of ${guide.steps.length} done` : `${guide.steps.length} steps · ${who}`}
+        </span>
+        <ArrowRightIcon className="size-4 text-muted-foreground transition-transform duration-200 group-hover:translate-x-1 group-hover:text-foreground motion-reduce:group-hover:translate-x-0" />
+      </button>
+    </li>
+  );
+}
+
 function StartHere({ isAdmin, guides }: { isAdmin: boolean; guides: Guide[] }) {
-  const paths: { icon: typeof BookOpenIcon; title: string; text: string; tab: (typeof TABS)[number]; guide?: string }[] = [
-    { icon: RocketIcon, title: "New here?", text: "Find your way around and work your first task.", tab: "how", guide: "getting-started" },
-    { icon: UsersRoundIcon, title: "Leading a team?", text: "Plan releases and sprints, then run and finish them.", tab: "how", guide: "plan-scrum" },
-    ...(isAdmin
-      ? [{ icon: ShieldCheckIcon, title: "Running the workspace?", text: "People, groups, menus, import and integrations.", tab: "how" as const, guide: "admin" }]
-      : []),
-    { icon: ServerIcon, title: "Installing it?", text: "On your own servers, your own cloud, or a separate demo site.", tab: "install", guide: "install-onprem" },
-  ];
-  const more: { icon: typeof BookOpenIcon; title: string; text: string; tab: (typeof TABS)[number] }[] = [
-    { icon: GitBranchIcon, title: "Workflows", text: "How work moves: backlog to release to sprint, a task's statuses, the Scrum cycle, importing.", tab: "flows" },
-    { icon: BookOpenIcon, title: "What is…", text: `${TERMS.length} words the app uses, in plain language.`, tab: "terms" },
-    { icon: LayoutGridIcon, title: "Every screen", text: "What each page does and what everything on it means.", tab: "screens" },
+  const pick = (id: string) => guides.find((g) => g.id === id)!;
+  const path: { guide: Guide; who: string }[] = [
+    { guide: pick("getting-started"), who: "everyone" },
+    { guide: pick("run-sprint"), who: "your team" },
+    { guide: pick("plan-scrum"), who: "team leads" },
+    { guide: pick("set-up-project"), who: "owners" },
+    ...(isAdmin ? [{ guide: pick("admin"), who: "admins" }] : []),
   ];
   return (
-    <div className="space-y-8">
-      <section aria-labelledby="hello" className="relative overflow-hidden rounded-3xl border bg-gradient-to-br from-primary/10 via-card to-card">
-        <div className="bg-grid pointer-events-none absolute inset-0 opacity-60" aria-hidden />
-        <div className="relative grid items-center gap-6 p-6 sm:p-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-          <div className="animate-in fade-in slide-in-from-bottom-3 duration-500 fill-mode-both motion-reduce:animate-none">
-            <p className="text-sm font-medium text-primary">Welcome 👋</p>
-            <h2 id="hello" className="mt-1 font-display text-3xl leading-tight sm:text-4xl">
-              Team Tracker in one picture
-            </h2>
-            <p className="mt-3 max-w-md text-base text-muted-foreground">
-              Every piece of work is a card. Cards move from <b className="font-medium text-foreground">To do</b> to{" "}
-              <b className="font-medium text-foreground">Doing</b> to <b className="font-medium text-foreground">Done</b>. Your team plans which
-              cards to do next, and the app keeps score.
-            </p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <Button onClick={() => go("how", "getting-started")} className="group">
-                Show me around <RocketIcon className="transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-              </Button>
-              <Button variant="outline" onClick={() => go("roles")}>
-                What can I do?
-              </Button>
-            </div>
+    <div className="space-y-16">
+      {/* hero */}
+      <section aria-labelledby="hello" className="grid items-center gap-12 pt-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+        <div className="animate-in fade-in slide-in-from-bottom-2 duration-700 fill-mode-both motion-reduce:animate-none">
+          <p className="text-sm font-medium text-primary">The ten-minute tour</p>
+          <h2 id="hello" className="mt-3 font-display text-4xl leading-[1.05] tracking-tight text-balance sm:text-5xl">
+            Plan it. Move it.
+            <br />
+            Finish it.
+          </h2>
+          <p className="mt-5 max-w-md text-lg leading-relaxed text-muted-foreground">
+            Every piece of work is a card. You move cards from To do to Done, your team picks which cards come next, and the app keeps score, so nobody has to
+            ask how it&apos;s going.
+          </p>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Button size="lg" className="group" onClick={() => go("how", "getting-started")}>
+              Take the tour <ArrowRightIcon className="transition-transform duration-200 group-hover:translate-x-0.5" />
+            </Button>
+            <Button size="lg" variant="ghost" onClick={() => go("roles")}>
+              Who can do what
+            </Button>
           </div>
-          <div className="animate-in fade-in zoom-in-95 duration-700 fill-mode-both [animation-delay:150ms] motion-reduce:animate-none">
-            <div className="rounded-2xl border bg-background/80 p-3 shadow-xl shadow-primary/5 backdrop-blur">
-              <BoardScene />
-            </div>
-          </div>
+          <p className="mt-8 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span>
+              <b className="font-semibold text-foreground tabular-nums">{guides.length}</b> guides
+            </span>
+            <span>
+              <b className="font-semibold text-foreground tabular-nums">{ROLES.length}</b> roles
+            </span>
+            <span>
+              <b className="font-semibold text-foreground tabular-nums">{TERMS.length}</b> words explained
+            </span>
+          </p>
+        </div>
+        <div className="pb-6 animate-in fade-in slide-in-from-bottom-4 duration-1000 fill-mode-both [animation-delay:150ms] motion-reduce:animate-none">
+          <HeroScene />
         </div>
       </section>
 
-      <section aria-labelledby="who">
-        <h2 id="who" className="text-base font-semibold">
-          Who are you?
-        </h2>
-        <p className="mt-1 mb-4 text-sm text-muted-foreground">Tap one to see what you can do, in plain words.</p>
-        <RolePicker roles={ROLES} onPick={(id) => go("roles", undefined, undefined, id)} />
-      </section>
+      {/* the path */}
+      <Reveal as="section" className="space-y-5">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 className="font-display text-2xl">Start here, in this order</h2>
+            <p className="mt-1 text-[15px] text-muted-foreground">Each one is a few short steps, with a button that takes you to the right screen.</p>
+          </div>
+          <button type="button" onClick={() => go("how")} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+            All {guides.length} guides
+          </button>
+        </div>
+        <ol className="divide-y overflow-hidden rounded-2xl border bg-card">
+          {path.map((p, i) => (
+            <PathRow key={p.guide.id} n={i + 1} guide={p.guide} who={p.who} />
+          ))}
+        </ol>
+      </Reveal>
 
-      <Reveal as="section">
-        <h2 id="paths" className="mb-3 text-sm font-medium">
-          Where do you want to start?
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {paths.map((p) => (
+      {/* roles */}
+      <Reveal as="section" className="space-y-5">
+        <div>
+          <h2 className="font-display text-2xl">Who are you?</h2>
+          <p className="mt-1 text-[15px] text-muted-foreground">See what you can do, in plain words.</p>
+        </div>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Pick a role">
+          {ROLES.map((r) => (
             <button
-              key={p.title}
+              key={r.id}
               type="button"
-              onClick={() => go(p.tab, p.guide)}
-              className="group flex flex-col gap-2 rounded-2xl border bg-card p-4 text-left outline-none transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring motion-reduce:hover:translate-y-0"
+              onClick={() => go("roles", undefined, undefined, r.id)}
+              className="group flex items-center gap-2.5 rounded-full border bg-card py-1.5 pr-4 pl-1.5 text-sm font-medium outline-none transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-foreground/20 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring motion-reduce:hover:translate-y-0"
             >
-              <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6 motion-reduce:group-hover:transform-none">
-                <p.icon className="size-4.5" aria-hidden />
-              </span>
-              <span className="text-sm font-medium">{p.title}</span>
-              <span className="text-sm text-muted-foreground">{p.text}</span>
+              <RoleArt id={r.id} size="sm" />
+              {r.name}
             </button>
           ))}
         </div>
       </Reveal>
 
-      <Reveal as="section">
-        <h2 id="all-guides" className="mb-3 text-sm font-medium">
-          Step-by-step guides
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {guides.map((g) => (
-            <GuideCard key={g.id} guide={g} onOpen={() => go("how", g.id)} />
-          ))}
-        </div>
-      </Reveal>
-
-      <Reveal as="section">
-        <h2 id="more" className="mb-3 text-sm font-medium">
-          Also in this guide
-        </h2>
-        <div className="grid gap-3 md:grid-cols-3">
-          {more.map((m) => (
-            <button
-              key={m.title}
-              type="button"
-              onClick={() => go(m.tab)}
-              className="flex items-start gap-3 rounded-xl border bg-card p-4 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <m.icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span>
-                <span className="block text-sm font-medium">{m.title}</span>
-                <span className="block text-sm text-muted-foreground">{m.text}</span>
-              </span>
-            </button>
-          ))}
-        </div>
+      {/* more */}
+      <Reveal as="section" className="grid gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-3">
+        {(
+          [
+            { tab: "flows", title: "Workflows", text: "How work moves, drawn step by step." },
+            { tab: "terms", title: "What is…", text: `${TERMS.length} words the app uses, explained simply.` },
+            { tab: "install", title: "Install & deploy", text: "On your own servers, your own cloud, or a demo site." },
+          ] as const
+        ).map((m) => (
+          <button
+            key={m.tab}
+            type="button"
+            onClick={() => go(m.tab)}
+            className="group bg-card p-5 text-left outline-none transition-colors duration-200 hover:bg-muted/40 focus-visible:bg-muted/40"
+          >
+            <span className="flex items-center justify-between font-medium">
+              {m.title}
+              <ArrowRightIcon className="size-4 text-muted-foreground transition-transform duration-200 group-hover:translate-x-1 group-hover:text-foreground" />
+            </span>
+            <span className="mt-1 block text-sm text-muted-foreground">{m.text}</span>
+          </button>
+        ))}
       </Reveal>
 
       <p className="text-sm text-muted-foreground">
-        Tip: on any screen, press <kbd className="rounded border bg-muted px-1.5 py-0.5 text-xs">?</kbd> or click Help in the top bar for help with that screen.
+        On any screen, press <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-xs">?</kbd> or click Help in the top bar for help with that
+        screen.
       </p>
     </div>
   );

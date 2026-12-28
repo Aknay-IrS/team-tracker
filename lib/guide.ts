@@ -22,12 +22,15 @@ export type Guide = {
   /** "use" guides are for using the app; "install" guides are for putting it on a server. */
   kind: "use" | "install";
   adminOnly?: boolean;
+  /** The sidebar item the guide mostly happens in, for the "where to click" picture when a step has no link. */
+  home?: string;
   steps: GuideStep[];
 };
 
 export const GUIDES: Guide[] = [
   {
     id: "getting-started",
+    home: "/dashboard",
     title: "Getting started",
     summary: "Your first ten minutes: find your way around, set your time zone, and work your first task.",
     audience: "Everyone",
@@ -75,6 +78,7 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "daily-work",
+    home: "/dashboard",
     title: "Your everyday work",
     summary: "Routines, one-off tasks, logging time, and keeping up with your inbox.",
     audience: "Everyone",
@@ -115,6 +119,7 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "set-up-project",
+    home: "/projects",
     title: "Set up a project",
     summary: "Create a project, add the team, and shape its board: columns, work-in-progress limits, fields and workflow.",
     audience: "Project owner",
@@ -158,6 +163,7 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "plan-scrum",
+    home: "/projects",
     title: "Plan with Scrum",
     summary: "Roles, a ranked backlog, releases, and planning a sprint the team can finish.",
     audience: "Product Owner & Scrum Master",
@@ -194,6 +200,7 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "run-sprint",
+    home: "/projects",
     title: "Run a sprint",
     summary: "Work the taskboard, deal with impediments, and keep an eye on the burndown.",
     audience: "Everyone",
@@ -228,6 +235,7 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "finish-sprint",
+    home: "/projects",
     title: "Finish a sprint",
     summary: "Review, retrospective, and completing or cancelling the sprint.",
     audience: "Product Owner & Scrum Master",
@@ -253,6 +261,7 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "releases-deadlines",
+    home: "/projects",
     title: "Releases and deadlines",
     summary: "Know whether a release will ship on time, and ship it with release notes.",
     audience: "Project owner",
@@ -279,6 +288,7 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "reports",
+    home: "/reports",
     title: "Reports and sharing",
     summary: "Weekly reports, effort against estimates, velocity, and exports.",
     audience: "Project owner",
@@ -307,6 +317,7 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "admin",
+    home: "/admin",
     title: "Run the workspace",
     summary: "People, groups, menus, import, branding, integrations and the audit log.",
     audience: "Admin",
@@ -363,7 +374,7 @@ export const GUIDES: Guide[] = [
   // ── Install and deploy ────────────────────────────────────────────────────
   {
     id: "install-onprem",
-    title: "Install on your own servers (on-prem)",
+    title: "On your own servers",
     summary: "Docker Compose on one Linux server with the bundled PostgreSQL. Your data stays on your network.",
     audience: "IT team",
     kind: "install",
@@ -425,7 +436,7 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "install-cloud",
-    title: "Deploy to your own cloud (no servers)",
+    title: "In your own cloud",
     summary: "Your own Vercel account with a hosted PostgreSQL (e.g. Neon). Scales to zero, no machines to look after.",
     audience: "IT team",
     kind: "install",
@@ -488,7 +499,7 @@ export const GUIDES: Guide[] = [
   },
   {
     id: "install-demo",
-    title: "Run a separate demo site",
+    title: "A separate demo site",
     summary: "Show people how it looks, with sample data and charts, without exposing your live site or its data.",
     audience: "IT team",
     kind: "install",
