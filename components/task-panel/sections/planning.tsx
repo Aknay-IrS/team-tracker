@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { shortDay, toDayKey } from "@/components/projects/dates";
 import { getPlanningFields, setTaskCycle, setTaskGoal, type PlanningData } from "@/app/actions/planning-fields";
+import { getReleaseOptions, setTaskRelease, type ReleaseOption } from "@/app/actions/releases";
 import { COLOR_CLASSES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { TaskSectionProps } from "../types";
@@ -90,10 +91,14 @@ export function PlanningSection({ taskId, canEdit }: TaskSectionProps) {
 
               {data.cadence === "once" && (
                 <>
-                  <dt className="text-xs font-medium text-muted-foreground">Cycle</dt>
+                  <dt className="text-xs font-medium text-muted-foreground">Release</dt>
+                  <dd className="min-w-0">
+                    <ReleaseField taskId={taskId} canEdit={canEdit} version={version} onChanged={reload} />
+                  </dd>
+                  <dt className="text-xs font-medium text-muted-foreground">Sprint</dt>
                   <dd className="min-w-0">
                     {data.cycles.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">No cycles planned. Create one on the project&apos;s Backlog tab.</p>
+                      <p className="text-xs text-muted-foreground">No sprints planned. Create one on the project&apos;s Backlog &amp; sprints tab.</p>
                     ) : (
                       <Select
                         value={data.cycleId ?? NONE}
@@ -103,11 +108,11 @@ export function PlanningSection({ taskId, canEdit }: TaskSectionProps) {
                           update({ cycleId }, () => setTaskCycle(taskId, cycleId));
                         }}
                       >
-                        <SelectTrigger size="sm" aria-label="Cycle" className="w-56 max-w-full">
+                        <SelectTrigger size="sm" aria-label="Sprint" className="w-56 max-w-full">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value={NONE}>Backlog (no cycle)</SelectItem>
+                          <SelectItem value={NONE}>Backlog (no sprint)</SelectItem>
                           {data.cycles.map((c) => (
                             <SelectItem key={c.id} value={c.id}>
                               <span className="truncate">{c.name}</span>
@@ -127,5 +132,64 @@ export function PlanningSection({ taskId, canEdit }: TaskSectionProps) {
         </dl>
       )}
     </TaskSection>
+  );
+}
+
+const RELEASE_STATUS = { planned: "Planned", in_progress: "In progress", released: "Released" } as const;
+
+/** Release picker; without its own release, a task ships with its parent's. */
+function ReleaseField({ taskId, canEdit, version, onChanged }: { taskId: string; canEdit: boolean; version: number; onChanged: () => void }) {
+  const [data, setData] = useState<{ releaseId: string | null; inherited: string | null; options: ReleaseOption[] } | null>(null);
+  const [pending, start] = useTransition();
+
+  useEffect(() => {
+    let cancelled = false;
+    getReleaseOptions(taskId)
+      .then((res) => {
+        if (!cancelled && res.ok) setData(res.data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [taskId, version]);
+
+  if (!data) return <div className="h-8 w-56 animate-pulse rounded-md bg-muted/60" aria-busy="true" aria-label="Loading releases" />;
+  if (!data.options.length) {
+    return <p className="text-xs text-muted-foreground">No releases yet. Add them on the project&apos;s Releases tab.</p>;
+  }
+  const current = data.options.find((o) => o.id === data.releaseId);
+  const locked = current?.status === "released";
+  return (
+    <div className="space-y-1">
+      <Select
+        value={data.releaseId ?? NONE}
+        disabled={!canEdit || pending || locked}
+        onValueChange={(v) => {
+          const releaseId = v === NONE ? null : v;
+          setData((d) => (d ? { ...d, releaseId } : d));
+          start(async () => {
+            const res = await setTaskRelease(taskId, releaseId);
+            if (!res.ok) toast.error(res.error);
+            else announceTaskActivity(taskId);
+            onChanged();
+          });
+        }}
+      >
+        <SelectTrigger size="sm" aria-label="Release" className="w-56 max-w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NONE}>{data.inherited ? `With its parent (${data.inherited})` : "No release"}</SelectItem>
+          {data.options.map((o) => (
+            <SelectItem key={o.id} value={o.id}>
+              <span className="truncate">{o.name}</span>
+              <span className="text-xs text-muted-foreground">{RELEASE_STATUS[o.status]}</span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {locked && <p className="text-[11px] text-muted-foreground">Shipped. Reopen the release to move this.</p>}
+    </div>
   );
 }

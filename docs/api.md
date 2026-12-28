@@ -221,6 +221,7 @@ A task:
   "estimate_hours": 6,
   "remaining_hours": null,
   "parent_id": "0b6e…",
+  "release_id": null,
   "project": { "id": "54eb7d64-77cc-4b0c-a7b5-bc02d008b8f0", "key": "WEB", "name": "Website relaunch" },
   "assignee": { "id": "2840933b-0d77-4c15-9ad9-7b71496aecec", "name": "Ravi Kumar" },
   "created_by_id": "8a0d20f3-214f-4433-9de9-feffa8c29c1f",
@@ -237,7 +238,8 @@ A task:
 `points` to 1, 2 or 3). `type`: `epic`, `story`, `task`, `bug`, `subtask`. `points`: story
 points, a whole number 0–100, or `null`. `estimate_hours`: the original estimate.
 `remaining_hours`: set by hand, or `null` when it's worked out as the estimate minus
-time logged. `parent_id`: the task this one sits under, or `null`. `cadence`: `once`
+time logged. `parent_id`: the task this one sits under, or `null`. `release_id`: the release
+(version) the task was put in, or `null`; a task without one ships with its parent's. `cadence`: `once`
 (a normal task), `daily` or `weekly` (routines; their status is always `todo` and they
 have no due date).
 
@@ -364,7 +366,7 @@ address is checked again before every delivery, and redirects are never followed
 | Event | When |
 | --- | --- |
 | `task.created` | A task is created in the app or through the API (also when a checklist item becomes a task; bulk imports send no events) |
-| `task.updated` | Any recorded change: status, assignee, priority, due date, title, notes, size, goal, cycle, labels, board column. One event per change, with `changes` |
+| `task.updated` | Any recorded change: status, assignee, priority, due date, title, notes, size, goal, sprint (`cycle`), release, labels, board column. One event per change, with `changes` |
 | `task.status_changed` | Status changed (also sent as `task.updated`) |
 | `task.assigned` | Assigned to someone (also sent as `task.updated`) |
 | `task.deleted` | A task is deleted |
@@ -419,7 +421,7 @@ X-TeamTracker-Signature: sha256=5d2c…e91f
   de-duplicate on `id`.
 - `data.task` is the task as it is when the event is sent. `changes` holds the field
   that changed (`status`, `assignee` (user ids), `priority`, `due_date`, `title`,
-  `notes: {"changed": true}`, `size`, `type`, `points`, `estimate_minutes`, `remaining_minutes`, `parent`, `goal`, `cycle`, `labels: {"added"|"removed": name}`,
+  `notes: {"changed": true}`, `size`, `type`, `points`, `estimate_minutes`, `remaining_minutes`, `parent`, `goal`, `cycle` (sprint), `release`, `labels: {"added"|"removed": name}`,
   `board_column`).
 - `comment.created` adds `data.comment` = `{ id, author: {id, name}, created_at }`.
 - `task.deleted` carries the task as it was just before deletion.

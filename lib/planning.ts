@@ -16,6 +16,9 @@ export const planCtx = {
   cycleName: (id: string) => `cycle:${id}:name`,
   goalName: (id: string) => `goal:${id}:name`,
   goalDesc: (id: string) => `goal:${id}:description`,
+  releaseName: (id: string) => `release:${id}:name`,
+  releaseDesc: (id: string) => `release:${id}:description`,
+  releaseNotes: (id: string) => `release:${id}:notes`,
 };
 
 /* ─── Points ──────────────────────────────────────────────────────────────── */
@@ -37,6 +40,8 @@ export type PlanTask = {
   assigneeName: string | null;
   cycleId: string | null;
   goalId: string | null;
+  releaseId: string | null;
+  parentId: string | null;
   cadence: TaskView["cadence"];
 };
 
@@ -155,7 +160,7 @@ export function occupiedEnd(c: { endDate: string; status: CycleStatus; completed
 
 export const overlaps = (aStart: string, aEnd: string, bStart: string, bEnd: string) => aStart <= bEnd && bStart <= aEnd;
 
-function toPlanTask(t: TaskView): PlanTask {
+export function toPlanTask(t: TaskView): PlanTask {
   return {
     id: t.id,
     key: t.key,
@@ -169,12 +174,14 @@ function toPlanTask(t: TaskView): PlanTask {
     assigneeName: t.assigneeName,
     cycleId: t.cycleId,
     goalId: t.goalId,
+    releaseId: t.releaseId,
+    parentId: t.parentId,
     cadence: t.cadence,
   };
 }
 
 const STATUS_ORDER: Record<TaskStatus, number> = { in_progress: 0, blocked: 1, todo: 2, done: 3 };
-const byStatusThenNumber = (a: PlanTask & { number?: number }, b: PlanTask & { number?: number }) =>
+export const byStatusThenNumber = (a: PlanTask & { number?: number }, b: PlanTask & { number?: number }) =>
   STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.key.localeCompare(b.key, undefined, { numeric: true });
 
 /* ─── Time zones (date-only cycles, per-user "today") ─────────────────────── */
@@ -384,7 +391,7 @@ async function cycleRows(projectId: string) {
   return rows.map((c) => ({ ...c, name: safeDecrypt(c.name, planCtx.cycleName(c.id)) }));
 }
 
-function safeDecrypt(v: string, context: string) {
+export function safeDecrypt(v: string, context: string) {
   try {
     return decrypt(v, context);
   } catch {
@@ -452,7 +459,7 @@ export async function loadBacklog(user: CurrentUser, projectId: string): Promise
     backlogStats: cycleStats(backlog),
     burndown: activeRow ? await loadBurndown(activeRow, oneOff, user, today, await projectUnit(projectId)) : null,
     defaultStart,
-    nextName: `Cycle ${cycles.length + 1}`,
+    nextName: `Sprint ${cycles.length + 1}`,
     taken,
   };
 }

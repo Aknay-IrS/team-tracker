@@ -929,7 +929,7 @@ function MapStep({
   const opts: { id: keyof ImportMapping["options"]; label: string; hidden?: boolean }[] = [
     { id: "comments", label: "Comments", hidden: kind === "tuleap_csv" || kind === "csv" },
     { id: "attachments", label: "Attachments (up to 4 MB each)", hidden: fromFile },
-    { id: "sprints", label: "Sprints as cycles" },
+    { id: "sprints", label: "Sprints" },
     { id: "epics", label: "Epics as goals" },
     { id: "skipDone", label: "Skip items that are already done" },
   ];
@@ -1082,7 +1082,7 @@ function PreviewStep({ preview, onBack, onStart, busy }: { preview: PreviewResul
                       it.size && `Size ${it.size.toUpperCase()}`,
                       it.dueDate && `Due ${it.dueDate}`,
                       it.goal && `Goal: ${it.goal}`,
-                      it.cycle && `Cycle: ${it.cycle}`,
+                      it.cycle && `Sprint: ${it.cycle}`,
                       it.labels.length ? `Labels: ${it.labels.join(", ")}` : null,
                       it.comments ? `${it.comments} comments` : null,
                       it.attachments ? `${it.attachments} files` : null,
@@ -1247,7 +1247,7 @@ function CountsGrid({ counts }: { counts: ImportCounts }) {
   const items: [string, number][] = [
     ["Tasks", counts.tasks],
     ["Goals", counts.goals],
-    ["Cycles", counts.cycles],
+    ["Sprints", counts.cycles],
     ["Checklist items", counts.checklist],
     ["Comments", counts.comments],
     ["Files", counts.attachments],

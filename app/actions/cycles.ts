@@ -51,7 +51,7 @@ async function clash(user: CurrentUser, projectId: string, start: string, end: s
     .from(schema.cycles)
     .where(and(eq(schema.cycles.projectId, projectId), exceptId ? ne(schema.cycles.id, exceptId) : undefined));
   const hit = others.find((c) => overlaps(start, end, c.startDate, occupiedEnd(c, user.timezone)));
-  return hit ? ((await cycleName(hit.id)) ?? "another cycle") : null;
+  return hit ? ((await cycleName(hit.id)) ?? "another sprint") : null;
 }
 
 export async function saveCycle(input: CycleInput): Promise<ActionResult> {
@@ -59,13 +59,13 @@ export async function saveCycle(input: CycleInput): Promise<ActionResult> {
   const parsed = CycleInput.safeParse(input);
   if (!parsed.success) return fail(parsed.error.issues[0].message);
   const c = parsed.data;
-  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner or an admin can plan cycles.");
+  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner or an admin can plan sprints.");
   const endDate = cycleEnd(c.startDate, c.weeks);
 
   if (c.id) {
     const prev = await loadCycle(c.id);
-    if (!prev || prev.projectId !== c.projectId) return fail("Cycle not found.");
-    if (prev.status !== "planned") return fail("Only planned cycles can be edited.");
+    if (!prev || prev.projectId !== c.projectId) return fail("Sprint not found.");
+    if (prev.status !== "planned") return fail("Only planned sprints can be edited.");
     const hit = await clash(user, c.projectId, c.startDate, endDate, c.id);
     if (hit) return fail(`Those dates overlap ${hit}.`);
     await db
@@ -89,7 +89,7 @@ export async function saveCycle(input: CycleInput): Promise<ActionResult> {
   await db.insert(schema.cycles).values({
     id: newId,
     projectId: c.projectId,
-    name: encrypt(c.name || `Cycle ${n + 1}`, planCtx.cycleName(newId)),
+    name: encrypt(c.name || `Sprint ${n + 1}`, planCtx.cycleName(newId)),
     startDate: c.startDate,
     endDate,
     status: "planned",
@@ -102,9 +102,9 @@ export async function saveCycle(input: CycleInput): Promise<ActionResult> {
 export async function deleteCycle(cycleId: string): Promise<ActionResult> {
   const user = await requireUser();
   const c = await loadCycle(cycleId);
-  if (!c || !(await canAccessProject(user, c.projectId))) return fail("Cycle not found.");
-  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner or an admin can delete cycles.");
-  if (c.status !== "planned") return fail("Only planned cycles can be deleted.");
+  if (!c || !(await canAccessProject(user, c.projectId))) return fail("Sprint not found.");
+  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner or an admin can delete sprints.");
+  if (c.status !== "planned") return fail("Only planned sprints can be deleted.");
   const name = (await cycleName(c.id)) ?? "";
   const tasks = await db.select({ id: schema.tasks.id }).from(schema.tasks).where(eq(schema.tasks.cycleId, c.id));
   await db.delete(schema.cycles).where(and(eq(schema.cycles.id, c.id), eq(schema.cycles.status, "planned")));
@@ -118,11 +118,11 @@ export async function deleteCycle(cycleId: string): Promise<ActionResult> {
 export async function startCycle(cycleId: string): Promise<ActionResult> {
   const user = await requireUser();
   const c = await loadCycle(cycleId);
-  if (!c || !(await canAccessProject(user, c.projectId))) return fail("Cycle not found.");
-  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner or an admin can start cycles.");
-  if (c.status !== "planned") return fail("This cycle has already started.");
+  if (!c || !(await canAccessProject(user, c.projectId))) return fail("Sprint not found.");
+  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner or an admin can start sprints.");
+  if (c.status !== "planned") return fail("This sprint has already started.");
   const { today } = currentPeriods(user.timezone);
-  if (!(await startCycleCore(c.id, today))) return fail("Complete the active cycle before starting another.");
+  if (!(await startCycleCore(c.id, today))) return fail("Complete the active sprint before starting another.");
   changed();
   return { ok: true, id: c.id };
 }
@@ -130,10 +130,10 @@ export async function startCycle(cycleId: string): Promise<ActionResult> {
 export async function completeCycle(cycleId: string): Promise<({ ok: true } & CompleteSummary) | { ok: false; error: string }> {
   const user = await requireUser();
   const c = await loadCycle(cycleId);
-  if (!c || !(await canAccessProject(user, c.projectId))) return fail("Cycle not found.");
-  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner or an admin can complete cycles.");
+  if (!c || !(await canAccessProject(user, c.projectId))) return fail("Sprint not found.");
+  if (!(await canManageProject(user, c.projectId))) return fail("Only the project owner or an admin can complete sprints.");
   const res = await completeCycleCore(c.id, user.id);
-  if (!res) return fail("This cycle isn't active.");
+  if (!res) return fail("This sprint isn't active.");
   changed();
   return { ok: true, ...res };
 }
@@ -160,14 +160,14 @@ export async function planTask(input: z.input<typeof PlanInput>): Promise<Action
   if (!(await canAccessTask(user, p.taskId))) return fail("Task not found.");
   const [task] = await db.select().from(schema.tasks).where(eq(schema.tasks.id, p.taskId));
   if (!task || !task.projectId || !(await canAccessProject(user, task.projectId))) return fail("Task not found.");
-  if (task.cadence !== "once") return fail("Only one-off tasks can be planned into cycles.");
+  if (task.cadence !== "once") return fail("Only one-off tasks can be planned into sprints.");
 
   const set: Partial<typeof schema.tasks.$inferInsert> = {};
   if (p.cycleId !== undefined && p.cycleId !== task.cycleId) {
     if (p.cycleId) {
       const c = await loadCycle(p.cycleId);
-      if (!c || c.projectId !== task.projectId) return fail("Cycle not found.");
-      if (c.status === "completed") return fail("That cycle is already completed.");
+      if (!c || c.projectId !== task.projectId) return fail("Sprint not found.");
+      if (c.status === "completed") return fail("That sprint is already completed.");
     }
     set.cycleId = p.cycleId;
   }

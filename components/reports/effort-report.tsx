@@ -34,8 +34,8 @@ export function EffortReportView({ report, projects }: { report: EffortReport; p
         <ProjectSelect projects={projects} value={report.projectId} onChange={(v) => set({ project: v, cycle: null })} />
         {report.cycles.length > 0 && (
           <Select value={report.cycleId ?? undefined} onValueChange={(v) => set({ cycle: v })}>
-            <SelectTrigger className="w-full sm:w-64" aria-label="Cycle">
-              <SelectValue placeholder="Choose a cycle" />
+            <SelectTrigger className="w-full sm:w-64" aria-label="Sprint">
+              <SelectValue placeholder="Choose a sprint" />
             </SelectTrigger>
             <SelectContent>
               {[...report.cycles].reverse().map((c) => (
@@ -111,7 +111,7 @@ export function EffortReportView({ report, projects }: { report: EffortReport; p
         </div>
       ) : (
         <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-          Burndown and burnup charts appear once this project has a cycle that has started. Plan one on the project&apos;s Backlog tab.
+          Burndown and burnup charts appear once this project has a sprint that has started. Plan one on the project&apos;s Backlog &amp; sprints tab.
         </p>
       )}
 
@@ -278,7 +278,7 @@ function VelocityChart({ rows, today }: { rows: VelocityRow[]; today: string }) 
     <figure className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <figcaption className="text-[13px] font-semibold">
-          Velocity <span className="font-normal text-muted-foreground">· story points per completed cycle</span>
+          Velocity <span className="font-normal text-muted-foreground">· story points per completed sprint</span>
         </figcaption>
         <ul className="flex items-center gap-3 text-xs text-muted-foreground" aria-label="Legend">
           <li className="flex items-center gap-1.5">
@@ -289,7 +289,7 @@ function VelocityChart({ rows, today }: { rows: VelocityRow[]; today: string }) 
           </li>
         </ul>
       </div>
-      <div className="flex h-40 items-end gap-3 overflow-x-auto border-b pb-px" role="img" aria-label={`Average velocity ${Math.round(avg * 10) / 10} points per cycle`}>
+      <div className="flex h-40 items-end gap-3 overflow-x-auto border-b pb-px" role="img" aria-label={`Average velocity ${Math.round(avg * 10) / 10} points per sprint`}>
         {rows.map((r) => (
           <div key={r.id} className="flex h-full min-w-14 flex-1 flex-col items-center justify-end gap-1" title={`${r.name}: ${r.done} of ${r.committed} points, ${formatMinutes(r.loggedMinutes)} logged`}>
             <span className="text-[11px] font-medium tabular-nums">{r.done}</span>
@@ -309,7 +309,7 @@ function VelocityChart({ rows, today }: { rows: VelocityRow[]; today: string }) 
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        Average {Math.round(avg * 10) / 10} points per cycle over the last {rows.length} completed cycle{rows.length === 1 ? "" : "s"}
+        Average {Math.round(avg * 10) / 10} points per sprint over the last {rows.length} completed sprint{rows.length === 1 ? "" : "s"}
         {rows.at(-1) ? `, up to ${shortDay(rows.at(-1)!.endDate, today)}` : ""}. The figure under each name is hours logged during it.
       </p>
     </figure>

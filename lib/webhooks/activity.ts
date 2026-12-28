@@ -82,6 +82,7 @@ const FIELD: Partial<Record<ActivityEvent["kind"], string>> = {
   parent: "parent",
   goal: "goal",
   cycle: "cycle",
+  release: "release",
   moved: "board_column",
   label_added: "labels",
   label_removed: "labels",

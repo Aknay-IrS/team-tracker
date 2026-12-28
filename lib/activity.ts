@@ -21,6 +21,7 @@ export type ActivityKind =
   | "parent"
   | "goal"
   | "cycle"
+  | "release"
   | "label_added"
   | "label_removed"
   | "comment"

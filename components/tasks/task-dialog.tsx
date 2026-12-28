@@ -74,7 +74,7 @@ type FormState = {
   estimate: string;
 };
 
-function initialState(task?: TaskView, defaultProjectId?: string, defaultCadence?: Cadence): FormState {
+function initialState(task?: TaskView, defaultProjectId?: string, defaultCadence?: Cadence, defaultWorkType?: TaskType): FormState {
   if (task) {
     return {
       title: task.title,
@@ -99,7 +99,7 @@ function initialState(task?: TaskView, defaultProjectId?: string, defaultCadence
     priority: "medium",
     assigneeId: DEFAULT_ASSIGNEE,
     dueDate: "",
-    workType: "task",
+    workType: defaultWorkType ?? "task",
     points: NO_POINTS,
     estimate: "",
   };
@@ -111,6 +111,8 @@ export function TaskDialog({
   task,
   defaultProjectId,
   defaultCadence,
+  defaultWorkType,
+  onCreated,
   onDone,
   children,
 }: {
@@ -119,12 +121,16 @@ export function TaskDialog({
   task?: TaskView;
   defaultProjectId?: string;
   defaultCadence?: Cadence;
+  /** Work type picked when the dialog opens for a new task. */
+  defaultWorkType?: TaskType;
+  /** Called with the new task's id after a create succeeds (before onDone). */
+  onCreated?: (id: string) => void | Promise<void>;
   /** Called after a successful save / pause toggle ("saved") or delete ("deleted"). */
   onDone?: (result: "saved" | "deleted") => void;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<FormState>(() => initialState(task, defaultProjectId, defaultCadence));
+  const [form, setForm] = useState<FormState>(() => initialState(task, defaultProjectId, defaultCadence, defaultWorkType));
   const [pending, startTransition] = useTransition();
   const editing = Boolean(task);
 
@@ -139,7 +145,7 @@ export function TaskDialog({
   const assignable = project && project.memberIds.length ? members.filter((m) => project.memberIds.includes(m.id)) : members;
 
   function onOpenChange(next: boolean) {
-    if (next) setForm(initialState(task, defaultProjectId, defaultCadence));
+    if (next) setForm(initialState(task, defaultProjectId, defaultCadence, defaultWorkType));
     setOpen(next);
   }
 
@@ -190,6 +196,7 @@ export function TaskDialog({
           : {}),
       });
       if (res.ok) {
+        if (!editing && res.id && onCreated) await onCreated(res.id);
         toast.success(editing ? "Task updated" : "Task created");
         setOpen(false);
         onDone?.("saved");

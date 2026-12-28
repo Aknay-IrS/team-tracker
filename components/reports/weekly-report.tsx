@@ -118,7 +118,7 @@ export function WeeklyReportView({ report: r }: { report: WeeklyReport }) {
             )}
           </Panel>
 
-          <Panel title="Cycle" subtitle={r.cycle ? (r.cycle.status === "active" ? "Active" : r.cycle.status === "completed" ? "Completed" : "Planned") : undefined}>
+          <Panel title="Sprint" subtitle={r.cycle ? (r.cycle.status === "active" ? "Active" : r.cycle.status === "completed" ? "Completed" : "Planned") : undefined}>
             {r.cycle ? (
               <div className="space-y-2 text-sm">
                 <div className="flex items-baseline justify-between gap-2">
@@ -132,7 +132,7 @@ export function WeeklyReportView({ report: r }: { report: WeeklyReport }) {
                 </p>
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">No active cycle.</p>
+              <p className="text-sm text-muted-foreground">No active sprint.</p>
             )}
           </Panel>
 

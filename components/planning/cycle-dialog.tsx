@@ -77,7 +77,7 @@ export function CycleDialog({
         toast.error(res.error);
         return;
       }
-      toast.success(cycle ? "Cycle updated" : "Cycle planned");
+      toast.success(cycle ? "Sprint updated" : "Sprint planned");
       setOpen(false);
     });
   }
@@ -94,7 +94,7 @@ export function CycleDialog({
       <DialogContent className="gap-0 p-0 sm:max-w-md">
         <form onSubmit={submit}>
           <DialogHeader className="gap-1 border-b px-6 pt-5 pb-4">
-            <DialogTitle className="text-lg font-semibold tracking-tight">{cycle ? "Edit cycle" : "New cycle"}</DialogTitle>
+            <DialogTitle className="text-lg font-semibold tracking-tight">{cycle ? "Edit sprint" : "New sprint"}</DialogTitle>
             <DialogDescription className="text-xs">
               A short, fixed stretch of work. Unfinished tasks roll over when it ends.
             </DialogDescription>
@@ -152,7 +152,7 @@ export function CycleDialog({
             </Button>
             <Button type="submit" disabled={pending || !form.startDate || Boolean(clash)}>
               {pending && <Loader2Icon className="animate-spin" />}
-              {cycle ? "Save changes" : "Plan cycle"}
+              {cycle ? "Save changes" : "Plan sprint"}
             </Button>
           </DialogFooter>
         </form>

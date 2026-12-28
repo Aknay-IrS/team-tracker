@@ -67,6 +67,7 @@ export type TaskView = {
   remainingMinutes: number | null;
   goalId: string | null;
   cycleId: string | null;
+  releaseId: string | null;
   customStatusId: string | null;
   /** Order within a board column. */
   position: number;
@@ -301,6 +302,7 @@ export async function listTasks(user: CurrentUser, f: TaskFilters = {}): Promise
       remainingMinutes: t.remainingMinutes,
       goalId: t.goalId,
       cycleId: t.cycleId,
+      releaseId: t.releaseId,
       customStatusId: t.customStatusId,
       position: t.position,
       parentId: t.parentId,

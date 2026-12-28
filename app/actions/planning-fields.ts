@@ -162,19 +162,19 @@ export async function setTaskGoal(taskId: string, goalId: string | null): Promis
 export async function setTaskCycle(taskId: string, cycleId: string | null): Promise<PlanningActionResult> {
   const user = await requireUser();
   const parsed = NullableId.safeParse(cycleId);
-  if (!parsed.success) return fail("Invalid cycle.");
+  if (!parsed.success) return fail("Invalid sprint.");
   const task = await loadTask(user, taskId);
   if (!task) return fail("Task not found.");
-  if (!task.projectId) return fail("Personal tasks can't be in a cycle.");
-  if (parsed.data && task.cadence !== "once") return fail("Only one-off tasks can be planned into a cycle.");
+  if (!task.projectId) return fail("Personal tasks can't be in a sprint.");
+  if (parsed.data && task.cadence !== "once") return fail("Only one-off tasks can be planned into a sprint.");
   if (task.cycleId === parsed.data) return { ok: true };
   if (parsed.data) {
     const [c] = await db
       .select({ id: schema.cycles.id, status: schema.cycles.status })
       .from(schema.cycles)
       .where(and(eq(schema.cycles.id, parsed.data), eq(schema.cycles.projectId, task.projectId)));
-    if (!c) return fail("That cycle belongs to another project.");
-    if (c.status === "completed") return fail("That cycle is already completed.");
+    if (!c) return fail("That sprint belongs to another project.");
+    if (c.status === "completed") return fail("That sprint is already completed.");
   }
   await db.update(schema.tasks).set({ cycleId: parsed.data, updatedAt: new Date() }).where(eq(schema.tasks.id, task.id));
   await recordActivity({

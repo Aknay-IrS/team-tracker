@@ -15,6 +15,7 @@ import {
   PlusIcon,
   RepeatIcon,
   TagIcon,
+  PackageIcon,
   TargetIcon,
   UserIcon,
   type LucideIcon,
@@ -194,7 +195,14 @@ function describe(item: ActivityItem, names: Record<string, string>): Line {
       const cleared = d.to === null || d.cycleId === null;
       return {
         icon: RepeatIcon,
-        text: name ? <>moved this to cycle <B>{name}</B></> : cleared ? "moved this to the backlog" : "changed the cycle",
+        text: name ? <>moved this to sprint <B>{name}</B></> : cleared ? "moved this to the backlog" : "changed the sprint",
+      };
+    }
+    case "release": {
+      const name = pick(d, "toName");
+      return {
+        icon: PackageIcon,
+        text: name ? <>put this in release <B>{name}</B></> : d.to === null ? "took this out of its release" : "changed the release",
       };
     }
     case "label_added":

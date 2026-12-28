@@ -710,7 +710,7 @@ export async function computeWeeklyReport(projectId: string, monday: string, tz:
     const done = inCycle.filter((t) => t.raw.status === "done");
     cycle = {
       id: cycleRow.id,
-      name: safeDecrypt(cycleRow.name, reportCtx.cycleName(cycleRow.id)) ?? "Cycle",
+      name: safeDecrypt(cycleRow.name, reportCtx.cycleName(cycleRow.id)) ?? "Sprint",
       status: cycleRow.status,
       startDate: cycleRow.startDate,
       endDate: cycleRow.endDate,
@@ -795,7 +795,7 @@ export function weeklyReportText(r: WeeklyReport): string {
     list("Overdue", r.overdue, (t) => `due ${t.dueDate}${t.assigneeName ? `, ${t.assigneeName}` : ""}`),
     r.hours.length ? ["_Hours_", ...r.hours.map((h) => `• ${h.name}: ${formatMinutes(h.minutes)}`)].join("\n") : "",
     r.cycle
-      ? `_Cycle_\n• ${r.cycle.name}: ${r.cycle.donePoints}/${r.cycle.totalPoints} points, ${r.cycle.doneTasks}/${r.cycle.totalTasks} tasks done`
+      ? `_Sprint_\n• ${r.cycle.name}: ${r.cycle.donePoints}/${r.cycle.totalPoints} points, ${r.cycle.doneTasks}/${r.cycle.totalTasks} tasks done`
       : "",
     r.goals.length ? ["_Goals_", ...r.goals.map((g) => `• ${g.name}: ${g.done}/${g.total} done${g.status === "done" ? " (complete)" : ""}`)].join("\n") : "",
   ];
@@ -880,12 +880,12 @@ export async function renderWeeklyReportPdf(r: WeeklyReport): Promise<Buffer> {
   section("Overdue", ["Key", "Task", "Assignee", "Due"], r.overdue.map((t) => [t.key, t.title, who(t), t.dueDate ?? ""]), "Nothing overdue.", { 0: 60 });
   section("Hours logged", ["Person", "Hours"], r.hours.map((h) => [h.name, formatMinutes(h.minutes)]), "No time logged this week.");
   section(
-    "Cycle",
-    ["Cycle", "Dates", "Points done", "Tasks done"],
+    "Sprint",
+    ["Sprint", "Dates", "Points done", "Tasks done"],
     r.cycle
       ? [[r.cycle.name, `${r.cycle.startDate} to ${r.cycle.endDate}`, `${r.cycle.donePoints} / ${r.cycle.totalPoints}`, `${r.cycle.doneTasks} / ${r.cycle.totalTasks}`]]
       : [],
-    "No active cycle.",
+    "No active sprint.",
   );
   section(
     "Goals",
@@ -907,7 +907,6 @@ export async function renderWeeklyReportPdf(r: WeeklyReport): Promise<Buffer> {
 
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-
 /** Friday report email: titles and counts only, linking back to /reports. */
 export function renderWeeklyReportEmail(r: WeeklyReport, ownerName: string) {
   const s = reportSummary(r);

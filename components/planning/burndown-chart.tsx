@@ -23,7 +23,18 @@ const fmt = (n: number) => (Math.round(n * 10) / 10).toString();
  * Burndown (work left per day vs an ideal straight line) or burnup (work done
  * per day vs total scope), in points or hours. Plain SVG.
  */
-export function BurndownChart({ data, mode = "down", title }: { data: Burndown; mode?: "down" | "up"; title?: string }) {
+export function BurndownChart({
+  data,
+  mode = "down",
+  title,
+  noun = "sprint",
+}: {
+  data: Burndown;
+  mode?: "down" | "up";
+  title?: string;
+  /** What the chart covers, for the summary ("sprint has ended"). */
+  noun?: string;
+}) {
   const wrap = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(520);
   const [hover, setHover] = useState<number | null>(null);
@@ -66,13 +77,13 @@ export function BurndownChart({ data, mode = "down", title }: { data: Burndown; 
   // Behind the ideal line: more left (burndown) or less done (burnup).
   const gap = last ? (up ? idealNow - valueOf(last) : last.remaining - idealNow) : 0;
   const daysLeft = diffDays(data.today, data.endDate) + 1;
-  const when = daysLeft > 1 ? `${plural(daysLeft, "day")} left` : daysLeft === 1 ? "last day" : "cycle has ended";
+  const when = daysLeft > 1 ? `${plural(daysLeft, "day")} left` : daysLeft === 1 ? "last day" : `${noun} has ended`;
   const units = (v: number) => `${fmt(v)} ${unit}${fmt(v) === "1" ? "" : "s"}`;
   const summary = last
     ? (up ? `${units(valueOf(last))} done of ${fmt(last.scope)}, ${when}. ` : `${units(last.remaining)} of ${fmt(data.scope)} remaining, ${when}. `) +
       (Math.abs(gap) < 0.5 ? "On track with the ideal line." : gap > 0 ? `${units(gap)} behind the ideal line.` : `${units(-gap)} ahead of the ideal line.`) +
       (data.unestimated ? ` ${plural(data.unestimated, "task")} without an estimate count${data.unestimated === 1 ? "s" : ""} as 0.` : "")
-    : "The cycle hasn't started yet.";
+    : `The ${noun} hasn't started yet.`;
 
   const path = data.actual.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(valueOf(p))}`).join(" ");
   const scopePath = data.actual.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(p.scope)}`).join(" ");

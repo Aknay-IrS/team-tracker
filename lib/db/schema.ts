@@ -34,6 +34,7 @@ export const taskTypeEnum = pgEnum("task_type", ["epic", "story", "task", "bug",
 export const burndownUnitEnum = pgEnum("burndown_unit", ["points", "hours"]);
 export const cycleStatusEnum = pgEnum("cycle_status", ["planned", "active", "completed"]);
 export const goalStatusEnum = pgEnum("goal_status", ["active", "done"]);
+export const releaseStatusEnum = pgEnum("release_status", ["planned", "in_progress", "released"]);
 
 /* ─── Identity ─────────────────────────────────────────────────────────────── */
 
@@ -170,6 +171,8 @@ export const tasks = pgTable(
     remainingMinutes: integer("remaining_minutes"),
     goalId: uuid("goal_id").references(() => goals.id, { onDelete: "set null" }),
     cycleId: uuid("cycle_id").references(() => cycles.id, { onDelete: "set null" }),
+    /** Release (version) this item ships in; children without one inherit their parent's. */
+    releaseId: uuid("release_id").references((): AnyPgColumn => releases.id, { onDelete: "set null" }),
     customStatusId: uuid("custom_status_id").references(() => projectStatuses.id, { onDelete: "set null" }),
     /** Order within a board column. */
     position: doublePrecision("position").notNull().default(0),
@@ -183,6 +186,7 @@ export const tasks = pgTable(
     index("tasks_project_idx").on(t.projectId),
     index("tasks_assignee_idx").on(t.assigneeId),
     index("tasks_creator_idx").on(t.createdById),
+    index("tasks_release_idx").on(t.releaseId),
     uniqueIndex("tasks_project_number_uq").on(t.projectId, t.number),
   ],
 );
@@ -343,6 +347,27 @@ export const goals = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("goals_project_idx").on(t.projectId)],
+);
+
+/** A version the team ships (Tuleap/Jira "release"): epics, stories and bugs go into it. */
+export const releases = pgTable(
+  "releases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(), // encrypted, e.g. "v1.4"
+    description: text("description"), // encrypted
+    startDate: date("start_date"),
+    releaseDate: date("release_date"),
+    status: releaseStatusEnum("status").notNull().default("planned"),
+    releasedAt: timestamp("released_at", { withTimezone: true }),
+    /** Release notes (encrypted); drafted from finished work when released, editable. */
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("releases_project_idx").on(t.projectId)],
 );
 
 /** Custom board columns per project, each mapped to a base status category. */
@@ -687,6 +712,7 @@ export type TaskType = (typeof taskTypeEnum.enumValues)[number];
 export type BurndownUnit = (typeof burndownUnitEnum.enumValues)[number];
 export type CycleStatus = (typeof cycleStatusEnum.enumValues)[number];
 export type GoalStatus = (typeof goalStatusEnum.enumValues)[number];
+export type ReleaseStatus = (typeof releaseStatusEnum.enumValues)[number];
 export type TaskComment = typeof taskComments.$inferSelect;
 export type TaskActivityRow = typeof taskActivity.$inferSelect;
 export type ChecklistItem = typeof checklistItems.$inferSelect;

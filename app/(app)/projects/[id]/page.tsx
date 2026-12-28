@@ -29,6 +29,10 @@ import { TaskDialog } from "@/components/tasks/task-dialog";
 import { TaskList } from "@/components/tasks/task-list";
 import { BacklogTab } from "@/components/planning/backlog-tab";
 import { GoalsTab } from "@/components/planning/goals-tab";
+import { ReleasesTab } from "@/components/planning/releases-tab";
+import { EpicsView } from "@/components/planning/epics-view";
+import { BugsView } from "@/components/planning/bugs-view";
+import { bugReleases, buildEpics, releaseNames } from "@/lib/work-items";
 import { requireUser } from "@/lib/auth";
 import { getProject, listMembers, listProjects, listTasks } from "@/lib/data";
 import { currentPeriods } from "@/lib/periods";
@@ -60,10 +64,11 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
   const project = await getProject(user, id);
   if (!project) notFound();
 
-  const [tasks, members, allProjects] = await Promise.all([
+  const [tasks, members, allProjects, releases] = await Promise.all([
     listTasks(user, { projectIds: [id], includePaused: true }),
     listMembers(),
     listProjects(user),
+    releaseNames(id),
   ]);
   const { today } = currentPeriods(user.timezone);
   const byId = new Map(members.map((m) => [m.id, m]));
@@ -84,6 +89,10 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
   const recurringActive = recurring.filter((t) => !t.paused).length;
   const pct = oneOff.length ? Math.round((done / oneOff.length) * 100) : 0;
   const deadline = deadlineLabel(project.targetDate, today, project.status);
+  const epics = buildEpics(tasks, releases);
+  const bugs = oneOff.filter((t) => t.type === "bug");
+  const openEpics = epics.epics.filter((e) => e.status !== "done").length;
+  const openBugs = bugs.filter((b) => b.status !== "done").length;
 
   return (
     <div className="space-y-6">
@@ -167,7 +176,16 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
               Board
             </TabsTrigger>
             <TabsTrigger value="backlog" className={TAB_CLASS}>
-              Backlog
+              Backlog &amp; sprints
+            </TabsTrigger>
+            <TabsTrigger value="releases" className={TAB_CLASS}>
+              Releases
+            </TabsTrigger>
+            <TabsTrigger value="epics" className={TAB_CLASS}>
+              Epics <TabCount n={openEpics} />
+            </TabsTrigger>
+            <TabsTrigger value="bugs" className={TAB_CLASS}>
+              Bugs <TabCount n={openBugs} />
             </TabsTrigger>
             <TabsTrigger value="goals" className={TAB_CLASS}>
               Goals
@@ -185,6 +203,23 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
         </TabsContent>
         <TabsContent value="backlog">
           <BacklogTab projectId={project.id} canManage={project.canManage} />
+        </TabsContent>
+        <TabsContent value="releases">
+          <ReleasesTab projectId={project.id} canManage={project.canManage} />
+        </TabsContent>
+        <TabsContent value="epics">
+          <EpicsView data={epics} projectId={project.id} projects={choices} members={members} />
+        </TabsContent>
+        <TabsContent value="bugs">
+          <BugsView
+            bugs={bugs}
+            releases={releases}
+            releaseOf={bugReleases(oneOff)}
+            projectId={project.id}
+            projects={choices}
+            members={members}
+            today={today}
+          />
         </TabsContent>
         <TabsContent value="goals">
           <GoalsTab projectId={project.id} canManage={project.canManage} />

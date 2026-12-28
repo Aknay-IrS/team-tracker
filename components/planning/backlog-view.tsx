@@ -53,7 +53,7 @@ export function BacklogView({ projectId, canManage, data }: { projectId: string;
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-0.5">
-          <h2 className="text-base font-semibold tracking-tight">Cycles and backlog</h2>
+          <h2 className="text-base font-semibold tracking-tight">Sprints and backlog</h2>
           <p className="text-xs text-muted-foreground">
             Plan one- or two-week cycles. Points: S = 1, M = 2, L = 3. Unfinished work rolls over when a cycle ends.
           </p>
@@ -61,7 +61,7 @@ export function BacklogView({ projectId, canManage, data }: { projectId: string;
         {canManage && (
           <CycleDialog {...dialogProps}>
             <Button size="sm" variant="outline">
-              <PlusIcon /> New cycle
+              <PlusIcon /> New sprint
             </Button>
           </CycleDialog>
         )}
@@ -72,13 +72,13 @@ export function BacklogView({ projectId, canManage, data }: { projectId: string;
       ) : (
         <div className="rounded-lg border border-dashed bg-muted/30 px-4 py-3.5">
           <div>
-            <p className="text-sm font-medium">No active cycle</p>
+            <p className="text-sm font-medium">No active sprint</p>
             <p className="text-xs text-muted-foreground">
               {planned.length
                 ? `${planned[0].name} is planned for ${dayRange(planned[0].startDate, planned[0].endDate, today)}. It starts automatically on its start date.`
                 : canManage
-                  ? "Plan a cycle, move tasks into it from the backlog, then start it."
-                  : "The project owner hasn't planned a cycle yet."}
+                  ? "Plan a sprint, move tasks into it from the backlog, then start it."
+                  : "The project owner hasn't planned a sprint yet."}
             </p>
           </div>
         </div>
@@ -116,7 +116,7 @@ export function BacklogView({ projectId, canManage, data }: { projectId: string;
         <details className="group rounded-lg border bg-card">
           <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
             <ChevronRightIcon className="size-4 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
-            Completed cycles
+            Completed sprints
             <span className="text-xs font-normal text-muted-foreground tabular-nums">{completed.length}</span>
           </summary>
           <ul className="divide-y border-t">
@@ -222,7 +222,7 @@ function ActiveCycle({
       </header>
       <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <div className="min-w-0">
-          <TaskList tasks={cycle.tasks} targets={targets} empty="No tasks in this cycle yet. Move some in from the backlog." />
+          <TaskList tasks={cycle.tasks} targets={targets} empty="No tasks in this sprint yet. Move some in from the backlog." />
           <div className="border-t">
             <QuickAdd projectId={projectId} cycleId={cycle.id} label={cycle.name} />
           </div>
@@ -263,7 +263,7 @@ function CompleteButton({ cycle, next }: { cycle: CycleView; next?: CycleView })
   return (
     <>
       <Button size="sm" variant="outline" className="ml-auto h-7" onClick={() => setOpen(true)}>
-        <CheckCircle2Icon /> Complete cycle
+        <CheckCircle2Icon /> Complete sprint
       </Button>
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
@@ -300,7 +300,7 @@ function CompleteButton({ cycle, next }: { cycle: CycleView; next?: CycleView })
               disabled={pending}
             >
               {pending && <Loader2Icon className="animate-spin" />}
-              Complete cycle
+              Complete sprint
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -316,7 +316,7 @@ function StartButton({ cycle, disabled }: { cycle: CycleView; disabled?: boolean
       size="sm"
       className="h-7"
       disabled={pending || disabled}
-      title={disabled ? "Complete the active cycle first" : undefined}
+      title={disabled ? "Complete the active sprint first" : undefined}
       onClick={() =>
         start(async () => {
           const res = await startCycle(cycle.id);
@@ -406,7 +406,7 @@ function PlannedCycle({
                     })
                   }
                 >
-                  <PlayIcon /> Start cycle
+                  <PlayIcon /> Start sprint
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => setEditing(true)}>
                   <PencilIcon /> Edit
@@ -431,7 +431,7 @@ function PlannedCycle({
                 <AlertDialogFooter>
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
                   <AlertDialogAction onClick={remove} className="bg-destructive text-white hover:bg-destructive/90">
-                    Delete cycle
+                    Delete sprint
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>

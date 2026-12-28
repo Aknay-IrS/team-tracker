@@ -1,5 +1,7 @@
 import { TASK_TYPE_LABEL, remainingOf, toHours } from "./effort";
 import { loggedMinutesByTask } from "./effort-data";
+import { planCtx, safeDecrypt } from "./planning";
+import { effectiveRelease } from "./releases";
 import "server-only";
 import { and, gte, inArray, lte, eq } from "drizzle-orm";
 import { db, schema } from "./db";
@@ -30,7 +32,7 @@ export type Report = {
   generatedBy: string;
   options: ExportOptions;
   projects: ProjectView[];
-  tasks: (TaskView & { loggedMinutes: number; periodsDone: number; periodsTotal: number })[];
+  tasks: (TaskView & { loggedMinutes: number; periodsDone: number; periodsTotal: number; releaseName: string })[];
   checkins: CheckinRow[];
 };
 
@@ -84,8 +86,19 @@ export async function buildReport(user: CurrentUser, o: ExportOptions): Promise<
   for (const c of checkins) doneByTask.set(c.taskId, (doneByTask.get(c.taskId) ?? 0) + 1);
 
   const logged = await loggedMinutesByTask(tasks.map((t) => t.id));
+  const releaseRows = projects.length
+    ? await db
+        .select({ id: schema.releases.id, name: schema.releases.name })
+        .from(schema.releases)
+        .where(inArray(schema.releases.projectId, projects.map((p) => p.id)))
+    : [];
+  const releaseName = new Map(releaseRows.map((r) => [r.id, safeDecrypt(r.name, planCtx.releaseName(r.id))]));
+  const releaseOf = (t: TaskView) => {
+    const r = effectiveRelease(t, byId);
+    return r ? (releaseName.get(r) ?? "") : "";
+  };
   const enriched = tasks.map((t) => {
-    if (t.cadence === "once") return { ...t, loggedMinutes: logged.get(t.id) ?? 0, periodsDone: 0, periodsTotal: 0 };
+    if (t.cadence === "once") return { ...t, loggedMinutes: logged.get(t.id) ?? 0, periodsDone: 0, periodsTotal: 0, releaseName: releaseOf(t) };
     const created = t.createdAt.toISOString().slice(0, 10);
     const start = created > o.from ? created : o.from;
     return {
@@ -93,6 +106,7 @@ export async function buildReport(user: CurrentUser, o: ExportOptions): Promise<
       loggedMinutes: logged.get(t.id) ?? 0,
       periodsDone: doneByTask.get(t.id) ?? 0,
       periodsTotal: start <= o.to ? periodsBetween(t.cadence, start, o.to).length : 0,
+      releaseName: "",
     };
   });
 
@@ -121,6 +135,7 @@ const TASK_COLUMNS = [
   "Estimate (h)",
   "Logged (h)",
   "Remaining (h)",
+  "Release",
 ] as const;
 
 const hoursCell = (m: number | null) => (m === null ? "" : String(toHours(m)));
@@ -145,6 +160,7 @@ function taskRow(t: Report["tasks"][number]): string[] {
     hoursCell(t.estimateMinutes),
     hoursCell(t.loggedMinutes),
     recurring ? "" : hoursCell(remainingOf(t, t.loggedMinutes)),
+    t.releaseName,
   ];
 }
 
@@ -202,7 +218,7 @@ async function toXlsx(r: Report): Promise<Buffer> {
     });
   };
 
-  addSheet("Tasks", TASK_COLUMNS, r.tasks.map(taskRow), [22, 44, 10, 12, 10, 18, 12, 12, 10, 12, 50, 12, 12, 12, 12, 12, 14]);
+  addSheet("Tasks", TASK_COLUMNS, r.tasks.map(taskRow), [22, 44, 10, 12, 10, 18, 12, 12, 10, 12, 50, 12, 12, 12, 12, 12, 14, 14]);
   addSheet("Check-ins", CHECKIN_COLUMNS, r.checkins.map(checkinRow), [22, 44, 10, 12, 24, 18, 40]);
   addSheet("Projects", PROJECT_COLUMNS, r.projects.map(projectRow), [28, 12, 8, 8, 10, 12, 12, 50]);
   return Buffer.from(await wb.xlsx.writeBuffer());

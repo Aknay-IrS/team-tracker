@@ -44,6 +44,7 @@ export function serializeTask(t: TaskView, labels: Map<string, string>) {
     estimate_hours: t.estimateMinutes === null ? null : Math.round((t.estimateMinutes / 60) * 100) / 100,
     remaining_hours: t.remainingMinutes === null ? null : Math.round((t.remainingMinutes / 60) * 100) / 100,
     parent_id: t.parentId,
+    release_id: t.releaseId,
     project: t.projectId ? { id: t.projectId, key: t.key.slice(0, t.key.lastIndexOf("-")), name: t.projectName } : null,
     assignee: t.assigneeId ? { id: t.assigneeId, name: t.assigneeName } : null,
     created_by_id: t.createdById,

@@ -181,15 +181,40 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           ],
         },
         {
-          title: "Backlog and cycles",
+          title: "Backlog and sprints",
           points: [
-            "A cycle is a 1- or 2-week block of planned work. The owner or an admin creates cycles with New cycle and starts one with Start cycle. Only one can be active at a time.",
-            "The Backlog is every unfinished one-off task that isn't in a cycle. Use a task's Move to menu to put it in a cycle or back in the backlog.",
-            "Give tasks story points from a task's ••• menu or its panel. The active cycle shows points done and days left.",
+            "A sprint is a 1- or 2-week block of planned work. The owner or an admin creates sprints with New sprint and starts one with Start sprint. Only one can be active at a time.",
+            "The Backlog is every unfinished one-off task that isn't in a sprint. Use a task's Move to menu to put it in a sprint or back in the backlog.",
+            "Give tasks story points from a task's ••• menu or its panel. The active sprint shows points done and days left.",
             "Log time straight from a task's ••• menu (Log time), without opening it.",
             "Points count once, at the highest level that has them: a 5-point story already covers its tasks, so points on those tasks aren't added again.",
-            "Complete cycle moves unfinished tasks into the next planned cycle, or back to the backlog if there isn't one. Cycles whose end date has passed are completed automatically each morning, and the next planned cycle starts.",
+            "Complete sprint moves unfinished tasks into the next planned sprint, or back to the backlog if there isn't one. Sprints whose end date has passed are completed automatically each morning, and the next planned sprint starts.",
             "The burndown chart shows the work remaining each day against an ideal straight line, in story points or hours (the owner or an admin picks which in Reports → Effort and burndown).",
+          ],
+        },
+        {
+          title: "Releases",
+          points: [
+            "A release is a version you ship, like v1.4. The owner or an admin creates one with New release and can give it a start and a release date.",
+            "Add items puts epics, stories, bugs or tasks in a release. Their children come along, so putting an epic in v1.4 puts its stories in too. You can also pick a release in a task's panel, under Planning.",
+            "Each release shows items done, points done, epics and stories done, open and fixed bugs, and the sprints that hold its work. Burnup shows work done each day against everything in the release.",
+            "Start work marks a release in progress. Mark released ships it: release notes are drafted from the work that's done (What's new, Fixed, Not finished). Open Release notes to edit, copy or redraft them.",
+            "A shipped release is locked. Reopen it to change what's in it.",
+          ],
+        },
+        {
+          title: "Epics",
+          points: [
+            "Epics lists the project's epics, each with how much of the work beneath it is done, its points and any open bugs.",
+            "Show items lists the stories, tasks and bugs directly under an epic, each with its own progress. + Story and + Bug create one already under that epic.",
+            "New epic creates an epic. Move an existing story under an epic from the story's panel (Parent).",
+          ],
+        },
+        {
+          title: "Bugs",
+          points: [
+            "Bugs lists every bug in the project: open, high or urgent, fixed in the last 30 days and fixed in total.",
+            "Filter by open or fixed, and by release, to see what's left before you ship. Report a bug creates one.",
           ],
         },
         {
@@ -236,7 +261,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
             "Type and effort: epic, story, task, bug or sub-task; its parent; story points; an estimate in hours; time logged against it; and what's left.",
             "When you create a one-off task you can set its work type, story points and estimate straight away; Schedule picks one-off, daily or weekly.",
             "Estimates accept 6, 6h, 1h 30m or 2d (a day is 8 hours). An epic can hold stories, tasks and bugs; a story can hold tasks, bugs and sub-tasks.",
-            "Planning: goal and cycle.",
+            "Planning: goal and sprint.",
             "Checklist: small steps. Promote to task turns an item into its own task, linked as a sub-task.",
             "Labels: tags shared across the workspace. Type a new name to create one.",
             "Dependencies: tasks this one is waiting on. A task can't wait on itself or create a loop.",
@@ -329,14 +354,14 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           points: [
             "Tasks completed, in progress, blocked, overdue and newly created that week (Monday to Sunday).",
             "Hours logged, per person.",
-            "Progress of the active cycle (in points) and of the project's goals.",
+            "Progress of the active sprint (in points) and of the project's goals.",
           ],
         },
         {
           title: "Effort and burndown",
           points: [
-            "Pick a cycle to see its burndown (work left each day) and burnup (work done against total scope), in story points or hours.",
-            "Velocity shows the points committed and done in each of the last 8 completed cycles, with hours logged.",
+            "Pick a sprint to see its burndown (work left each day) and burnup (work done against total scope), in story points or hours.",
+            "Velocity shows the points committed and done in each of the last 8 completed sprints, with hours logged.",
             "Tables compare estimates with time logged for each epic and story (including everything under them), each person and each type. Amber means more than 10% over the estimate.",
             "Took longer than estimated lists the tasks furthest over their estimate.",
             "Remaining is a task's estimate minus time logged, unless someone set it by hand in the task panel. Done tasks have nothing left.",
@@ -778,7 +803,7 @@ const PAGES: { match: (path: string) => boolean; page: HelpPage }[] = [
           title: "What comes across",
           points: [
             "Issues become tasks, with priority, due date, labels, story points, type (story, bug or task) and the original and remaining estimates.",
-            "Epics become goals, sprints become cycles, and sub-tasks become checklist items on their parent.",
+            "Epics become goals, sprints stay sprints, and sub-tasks become checklist items on their parent.",
             "\"Blocks\" links become dependencies. Comments and attachments up to 4 MB come across from Jira Cloud and Tuleap.",
             "Each task's notes end with where it came from, e.g. \"Imported from ABC-123 (Jira)\", and the original assignee when they weren't matched.",
             "Nobody gets notifications or emails for imported items.",

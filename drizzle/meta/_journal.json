@@ -43,6 +43,13 @@
       "when": 1797360966386,
       "tag": "0005_effort",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798469146110,
+      "tag": "0006_releases",
+      "breakpoints": true
     }
   ]
 }
