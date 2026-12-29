@@ -8,8 +8,11 @@ import { getSectionRules, listGroups, saveSectionRule, type GroupView } from "@/
 import { PROJECT_SECTIONS, type NavRule } from "@/lib/nav-items";
 
 const HINTS: Record<string, string> = {
+  dashboard: "Charts: progress, the running sprint, releases and bugs.",
   backlog: "Ranked backlog, sprints, planning, sprint reviews and retros.",
-  members: "Who is on the project, by hand or through a group.",
+  stories: "User stories with their tasks and sub-tasks.",
+  releases: "Releases with their sprints, stories and bugs.",
+  bugs: "Every bug in the project.",
 };
 
 /** Project owner / admin: switch project sections on or off and choose who sees each (Tuleap: services). */

@@ -128,6 +128,7 @@ export async function setTaskType(taskId: string, type: TaskType): Promise<Effor
   const task = await load(user, taskId);
   if (!task) return fail("Task not found.");
   if (task.type === type) return { ok: true };
+  if (!task.projectId) return fail("Personal tasks are plain tasks. Move it into a project to change its type.");
   if (type === "subtask" && !task.parentId) return fail(SUBTASK_NEEDS_PARENT);
   let detach = false;
   if (task.parentId) {
@@ -153,6 +154,7 @@ export async function setTaskPoints(taskId: string, points: number | null): Prom
   if (!parsed.success) return fail(`Story points must be a whole number from 0 to ${MAX_POINTS}.`);
   const task = await load(user, taskId);
   if (!task) return fail("Task not found.");
+  if (!task.projectId && parsed.data !== null) return fail("Personal tasks have no story points.");
   if (task.points === parsed.data) return { ok: true };
   await touch(task.id, { points: parsed.data });
   await recordActivity({ taskId: task.id, actorId: user.id, kind: "points", data: { from: task.points, to: parsed.data } });

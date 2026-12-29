@@ -35,7 +35,10 @@ export function TaskFilterBar({
   projects,
   members,
   counts,
+  showProjects = true,
 }: {
+  /** My tasks lists personal tasks only: no project filter. */
+  showProjects?: boolean;
   projects: { id: string; name: string; color: string; archived: boolean }[];
   members: { id: string; name: string }[];
   counts: Counts;
@@ -158,6 +161,7 @@ export function TaskFilterBar({
           />
         </div>
 
+        {showProjects && (
         <FilterMenu label="Project" count={selProjects.length}>
           <DropdownMenuCheckboxItem
             checked={selProjects.includes("personal")}
@@ -180,6 +184,7 @@ export function TaskFilterBar({
             </DropdownMenuCheckboxItem>
           ))}
         </FilterMenu>
+        )}
 
         <FilterMenu label="Status" count={selStatus.length}>
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">One-off tasks</DropdownMenuLabel>

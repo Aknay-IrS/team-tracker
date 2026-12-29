@@ -46,7 +46,9 @@ const NAV = {
   main: [
     { href: "/dashboard", label: "Today", icon: LayoutDashboardIcon },
     { href: "/inbox", label: "Inbox", icon: BellIcon },
-    { href: "/tasks", label: "Tasks", icon: ListTodoIcon },
+    { href: "/tasks", label: "My tasks", icon: ListTodoIcon },
+  ],
+  team: [
     { href: "/projects", label: "Projects", icon: FolderKanbanIcon },
     { href: "/standup", label: "Stand-up", icon: UsersRoundIcon },
     { href: "/reports", label: "Reports", icon: FileBarChartIcon },

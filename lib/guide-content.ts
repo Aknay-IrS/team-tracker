@@ -31,9 +31,10 @@ export const GUIDES: Guide[] = [
         points: [
           "Today: your routines, this week's goals and your open tasks.",
           "Inbox: mentions, assignments and updates on tasks you watch.",
-          "Tasks: every task you can see, with search and filters.",
-          "Projects: boards, backlogs, releases and sprints. The Agile group lists the projects you're on.",
-          "Stand-up, Reports and Export: what happened, how it's going, and files to share.",
+          "My work: Today, Inbox and My tasks (your personal tasks, not tied to any project).",
+          "Team: Projects, Stand-up, Reports and Export.",
+          "Project: one project at a time. Click its name to switch. Under it: Dashboard, Backlog (with the current release and sprint), User Stories, Bugs and Releases.",
+          "Admins see a gear beside the project name for its Administration.",
         ],
       },
       {
@@ -48,7 +49,7 @@ export const GUIDES: Guide[] = [
           "Change its status, add a checklist, labels, comments (type @ to mention someone) and files, and log time.",
           "Every task has an ID like WEB-12. Press ⌘K (Ctrl+K) anywhere to jump to it.",
         ],
-        link: { href: "/tasks", label: "Open Tasks" },
+        link: { href: "/tasks", label: "Open My tasks" },
       },
       {
         title: "Get help on any screen",
@@ -72,13 +73,12 @@ export const GUIDES: Guide[] = [
       {
         title: "Create a one-off task",
         points: [
-          "New task in Tasks or on a project board. Schedule picks one-off, daily or weekly.",
-          "Set its type (story, task, bug, epic or sub-task), story points and an estimate (6h, 1h 30m, 2d).",
-          "In a project, pick where it goes: its parent (the epic or story it belongs to), a release, and a sprint or the backlog.",
+          "New task in My tasks makes a personal task: no project, no work type, no story points. Schedule picks one-off, daily or weekly. Personal tasks use IDs like T-4.",
+          "New task in a project: set its type (story, task, bug, epic or sub-task), story points and an estimate (6h, 1h 30m, 2d).",
+          "In a project, pick where it goes: its parent (the epic or story it belongs to), a release, and a sprint or the backlog. New sprint under Sprint makes one on the spot.",
           "A sub-task always needs a parent: pick the story, task or bug it belongs to.",
-          "Tasks without a project are personal and use IDs like T-4.",
         ],
-        link: { href: "/tasks", label: "Open Tasks" },
+        link: { href: "/tasks", label: "Open My tasks" },
       },
       {
         title: "Move it along",
@@ -103,37 +103,38 @@ export const GUIDES: Guide[] = [
     id: "set-up-project",
     home: "/projects",
     title: "Set up a project",
-    summary: "Create a project, add the team, and shape its board: columns, work-in-progress limits, fields and workflow.",
-    audience: "Project owner",
+    summary: "Create a project, add the team, and set it up in its Administration: columns, fields, workflow and menu sections.",
+    audience: "Admin",
     kind: "use",
     steps: [
       {
         title: "Create the project",
         points: [
           "Projects → New project: name, colour, and optionally start and target dates.",
-          "The key (like WEB) becomes the prefix of its task IDs; change it later in Manage. You become the owner.",
+          "The key (like WEB) becomes the prefix of its task IDs; change it later in Administration → Project details. You become the owner.",
+          "Everything else about the project is in its Administration: the gear beside the project name in the sidebar (admins only).",
         ],
         link: { href: "/projects", label: "Open Projects" },
       },
       {
         title: "Add members and groups",
-        body: "On the project's Members tab, add people or whole groups. Only members (and admins) can see the project and be assigned its tasks. People added to a group later join too.",
+        body: "In the project's Administration → Members, add people or whole groups. Only members (and admins) can see the project and be assigned its tasks. People added to a group later join too.",
       },
       {
         title: "Choose which sections show",
-        body: "Sections switches parts of the project off (Backlog, Releases, Epics, Bugs, Goals…), or shows a section only to some groups or people.",
+        body: "Administration → Menu sections switches parts of the project off (Dashboard, Backlog, User Stories, Bugs, Releases), or shows a section only to some groups or people.",
       },
       {
         title: "Shape the board",
         points: [
-          "Columns: rename, add (like Review or QA), reorder or remove. Each column counts as To do, In progress, Blocked or Done, so reports keep working.",
+          "Administration → Columns: rename, add (like Review or QA), reorder or remove. Each column counts as To do, In progress, Blocked or Done, so reports keep working.",
           "Gauge icon on a column: set a work-in-progress limit. The count turns red when the column holds more.",
         ],
       },
       {
         title: "Add fields and a workflow",
         points: [
-          "Fields & workflow → Fields: text, number, pick-list, date or yes/no. A field can be required before Done.",
+          "Administration → Fields & workflow → Fields: text, number, pick-list, date or yes/no. A field can be required before Done.",
           "Workflow: limit which status moves are allowed, e.g. In progress before Done. Disallowed moves are refused everywhere, including the API.",
         ],
       },
@@ -165,7 +166,7 @@ export const GUIDES: Guide[] = [
       },
       {
         title: "Make a sprint inside the release",
-        body: "Open the release → Planning → New sprint (1 to 4 weeks, with a goal). Drag items from the release backlog onto the sprint.",
+        body: "Open the release → Planning → New sprint (1 to 4 weeks, with a goal). Drag items from the release backlog onto the sprint. No release? New sprint is also on the project's Backlog, and in the New task window under Sprint.",
       },
       {
         title: "Check it fits",
@@ -190,7 +191,7 @@ export const GUIDES: Guide[] = [
     steps: [
       {
         title: "Open the sprint",
-        body: "From the Agile group in the sidebar, or the project's Backlog. The sprint page has Overview, Taskboard, and Review & retro.",
+        body: "From the sidebar (under Backlog, the current release and its sprint), or the project's Backlog. The sprint page has Overview, Taskboard, and Review & retro.",
         link: { href: "/projects", label: "Open Projects" },
       },
       {

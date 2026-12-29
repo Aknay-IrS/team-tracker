@@ -14,7 +14,7 @@ import { CADENCES, PRIORITIES, STATUSES } from "@/lib/constants";
 import { currentPeriods } from "@/lib/periods";
 import type { Cadence, Priority, TaskStatus } from "@/lib/db/schema";
 
-export const metadata: Metadata = { title: "Tasks" };
+export const metadata: Metadata = { title: "My tasks" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -56,8 +56,8 @@ export default function TasksPage(props: PageProps<"/tasks">) {
   return (
     <>
       <PageHeader
-        title="Tasks"
-        description="Every task you can see, one-off and recurring, across all your projects."
+        title="My tasks"
+        description="Your personal to-dos, habits and check-ins. They belong to no project. Project work lives in each project."
         actions={
           <Suspense fallback={<Button disabled><PlusIcon /> New task</Button>}>
             <NewTask />
@@ -76,7 +76,7 @@ async function NewTask() {
   await requireMenu(user, "tasks");
   const [projects, members] = await Promise.all([listProjects(user), listMembers()]);
   return (
-    <TaskDialog projects={projects.map(toOption)} members={members}>
+    <TaskDialog projects={projects.map(toOption)} members={members} personal>
       <Button>
         <PlusIcon /> New task
       </Button>
@@ -105,19 +105,8 @@ async function TasksContent({ searchParams }: { searchParams: Promise<SP> }) {
   };
 
   const [projects, members] = await Promise.all([listProjects(user, { includeArchived: true }), listMembers()]);
-  // Only ever query projects the user can access (listProjects is already scoped).
-  const allowedIds = f.projectIds.filter((id) => projects.some((p) => p.id === id));
-
-  let tasks;
-  if (allowedIds.length || f.personal) {
-    const [inProjects, personal] = await Promise.all([
-      allowedIds.length ? listTasks(user, { ...base, projectIds: allowedIds }) : Promise.resolve([]),
-      f.personal ? listTasks(user, { ...base, personalOnly: true }) : Promise.resolve([]),
-    ]);
-    tasks = [...inProjects, ...personal].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  } else {
-    tasks = await listTasks(user, base);
-  }
+  // My tasks: personal tasks only (no project).
+  const tasks = (await listTasks(user, { ...base, personalOnly: true })).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
   const counts = {
     all: tasks.length,
@@ -128,7 +117,7 @@ async function TasksContent({ searchParams }: { searchParams: Promise<SP> }) {
   const shown = f.type ? tasks.filter((t) => t.cadence === f.type) : tasks;
   const options = projects.filter((p) => p.status !== "archived").map(toOption);
   const filterProjects = projects.map((p) => ({ id: p.id, name: p.name, color: p.color, archived: p.status === "archived" }));
-  const filtering = Boolean(f.q || f.projectIds.length || f.personal || f.status.length || f.priority.length || f.assignee || f.paused);
+  const filtering = Boolean(f.q || f.status.length || f.priority.length || f.assignee || f.paused);
 
   return (
     <div className="space-y-4">
@@ -136,14 +125,15 @@ async function TasksContent({ searchParams }: { searchParams: Promise<SP> }) {
         projects={filterProjects}
         members={members.map((m) => ({ id: m.id, name: m.name }))}
         counts={counts}
+        showProjects={false}
       />
       {shown.length === 0 && !filtering && !f.type ? (
         <EmptyState
           icon={ListTodoIcon}
-          title="No tasks yet"
-          description="Create your first task: a one-off to-do, a daily habit, or a weekly check-in."
+          title="No personal tasks yet"
+          description="Create your first one: a one-off to-do, a daily habit, or a weekly check-in. Only for you, not tied to any project."
           action={
-            <TaskDialog projects={options} members={members}>
+            <TaskDialog projects={options} members={members} personal>
               <Button>
                 <PlusIcon /> New task
               </Button>

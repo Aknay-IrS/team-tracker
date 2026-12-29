@@ -38,6 +38,7 @@ export function CycleDialog({
   children,
   open: openProp,
   onOpenChange,
+  onSaved,
 }: {
   projectId: string;
   /** Editing a planned cycle; omitted to create one. */
@@ -53,6 +54,8 @@ export function CycleDialog({
   children?: React.ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Called with the sprint's id after it is saved. */
+  onSaved?: (id: string) => void;
 }) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
@@ -77,6 +80,8 @@ export function CycleDialog({
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    // Opened from inside another form (New task): don't submit that one too.
+    e.stopPropagation();
     start(async () => {
       const res = await saveCycle({
         id: cycle?.id,
@@ -93,6 +98,7 @@ export function CycleDialog({
       }
       toast.success(cycle ? "Sprint updated" : "Sprint planned");
       setOpen(false);
+      if (res.id) onSaved?.(res.id);
     });
   }
 

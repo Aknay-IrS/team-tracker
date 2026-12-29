@@ -1,9 +1,9 @@
 /** Sidebar menus an admin can switch off or limit (scope "app"). Today and Settings always stay. */
 export const MENU_ITEMS = [
   { key: "inbox", label: "Inbox", href: "/inbox" },
-  { key: "tasks", label: "Tasks", href: "/tasks" },
+  { key: "tasks", label: "My tasks", href: "/tasks" },
   { key: "projects", label: "Projects", href: "/projects" },
-  { key: "agile", label: "Agile (projects in the sidebar)", href: "" },
+  { key: "agile", label: "Project menu (in the sidebar)", href: "" },
   { key: "standup", label: "Stand-up", href: "/standup" },
   { key: "reports", label: "Reports", href: "/reports" },
   { key: "export", label: "Export", href: "/export" },
@@ -13,15 +13,11 @@ export type MenuKey = (typeof MENU_ITEMS)[number]["key"];
 
 /** Sections of a project (Tuleap calls them services). Each project can switch them off or limit them. */
 export const PROJECT_SECTIONS = [
-  { key: "board", label: "Board" },
+  { key: "dashboard", label: "Dashboard" },
   { key: "backlog", label: "Backlog" },
-  { key: "releases", label: "Releases" },
-  { key: "epics", label: "Epics" },
+  { key: "stories", label: "User Stories" },
   { key: "bugs", label: "Bugs" },
-  { key: "goals", label: "Goals" },
-  { key: "recurring", label: "Recurring" },
-  { key: "all", label: "All tasks" },
-  { key: "members", label: "Members" },
+  { key: "releases", label: "Releases" },
 ] as const;
 export type SectionKey = (typeof PROJECT_SECTIONS)[number]["key"];
 

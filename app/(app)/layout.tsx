@@ -97,7 +97,12 @@ async function hiddenHrefs() {
 
 async function MainNav() {
   const { hidden } = await hiddenHrefs();
-  return <NavGroup items="main" hide={hidden} />;
+  return (
+    <>
+      <NavGroup items="main" label="My work" hide={hidden} />
+      <NavGroup items="team" label="Team" hide={hidden} />
+    </>
+  );
 }
 
 async function AccountNav() {
@@ -108,10 +113,10 @@ async function AccountNav() {
 async function AgileNavSlot() {
   const { user, menus } = await hiddenHrefs();
   if (!user || !menus.has("agile")) return null;
-  const { projects, more } = await loadAgileNav(user);
+  const { projects } = await loadAgileNav(user);
   return (
     <Suspense fallback={null}>
-      <AgileNav projects={projects} more={more} />
+      <AgileNav projects={projects} isAdmin={user.role === "admin"} />
     </Suspense>
   );
 }

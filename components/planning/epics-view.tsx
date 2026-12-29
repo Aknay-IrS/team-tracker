@@ -1,15 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
-import { ChevronDownIcon, PackageIcon, PlusIcon, ZapIcon } from "lucide-react";
+import { BookOpenIcon, ChevronDownIcon, PackageIcon, PlusIcon, ZapIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/page-header";
 import { StatusBadge } from "@/components/tasks/badges";
 import { PointsChip, TaskTypeIcon } from "@/components/tasks/type-icon";
 import { TaskDialog, type ProjectOption } from "@/components/tasks/task-dialog";
 import { useOpenTask } from "@/components/task-panel/use-open-task";
-import { setTaskParent } from "@/app/actions/effort";
 import type { Member } from "@/lib/data";
 import type { EpicView, EpicsData, Progress } from "@/lib/work-items";
 import { cn } from "@/lib/utils";
@@ -17,25 +15,35 @@ import { ProgressBar, plural, pts } from "./shared";
 
 type Filter = "open" | "done" | "all";
 
+type Kind = "epic" | "story";
+const WORDS = {
+  epic: { one: "epic", many: "epics", title: "Epics", outside: "story", outsideMany: "stories" },
+  story: { one: "story", many: "stories", title: "User Stories", outside: "task", outsideMany: "tasks" },
+} as const;
+
+/** Epics with what sits under them, or (kind "story") user stories with their tasks, bugs and sub-tasks. */
 export function EpicsView({
   data,
   projectId,
   projects,
   members,
+  kind = "epic",
 }: {
   data: EpicsData;
   projectId: string;
   projects: ProjectOption[];
   members: Member[];
+  kind?: Kind;
 }) {
+  const w = WORDS[kind];
   const [filter, setFilter] = useState<Filter>("open");
   const openCount = data.epics.filter((e) => e.status !== "done").length;
   const shown = data.epics.filter((e) => (filter === "all" ? true : filter === "done" ? e.status === "done" : e.status !== "done"));
 
   const newEpic = (
-    <TaskDialog projects={projects} members={members} defaultProjectId={projectId} defaultWorkType="epic">
+    <TaskDialog projects={projects} members={members} defaultProjectId={projectId} defaultWorkType={kind}>
       <Button size="sm" variant="outline">
-        <PlusIcon /> New epic
+        <PlusIcon /> New {w.one}
       </Button>
     </TaskDialog>
   );
@@ -43,9 +51,13 @@ export function EpicsView({
   if (!data.epics.length) {
     return (
       <EmptyState
-        icon={ZapIcon}
-        title="No epics yet"
-        description="An epic is a big piece of work made of stories. Create one, then add stories under it to see its progress."
+        icon={kind === "epic" ? ZapIcon : BookOpenIcon}
+        title={`No ${w.many} yet`}
+        description={
+          kind === "epic"
+            ? "An epic is a big piece of work made of stories. Create one, then add stories under it to see its progress."
+            : "A user story is something a user needs. Create one, then add its tasks and sub-tasks under it."
+        }
         action={newEpic}
       />
     );
@@ -55,13 +67,14 @@ export function EpicsView({
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="space-y-0.5">
-          <h2 className="text-base font-semibold tracking-tight">Epics</h2>
+          <h2 className="text-base font-semibold tracking-tight">{w.title}</h2>
           <p className="text-xs text-muted-foreground">
-            Progress counts everything beneath an epic. {data.outside.stories} {data.outside.stories === 1 ? "story" : "stories"} and {plural(data.outside.bugs, "bug")} aren&apos;t in an epic.
+            Progress counts everything beneath {kind === "epic" ? "an epic" : "a story"}. {data.outside.stories}{" "}
+            {data.outside.stories === 1 ? w.outside : w.outsideMany} and {plural(data.outside.bugs, "bug")} aren&apos;t in {kind === "epic" ? "an epic" : "a story"}.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div role="radiogroup" aria-label="Show epics" className="flex rounded-md border p-0.5 text-xs">
+          <div role="radiogroup" aria-label={`Show ${w.many}`} className="flex rounded-md border p-0.5 text-xs">
             {(
               [
                 ["open", `Open · ${openCount}`],
@@ -84,23 +97,26 @@ export function EpicsView({
               </button>
             ))}
           </div>
-          {newEpic}
+          {/* Stories: the project header already has New story. */}
+          {kind === "epic" && newEpic}
         </div>
       </div>
       {shown.length ? (
         <div className="space-y-3">
           {shown.map((e) => (
-            <EpicCard key={e.id} epic={e} projectId={projectId} projects={projects} members={members} />
+            <EpicCard key={e.id} epic={e} kind={kind} projectId={projectId} projects={projects} members={members} />
           ))}
         </div>
       ) : (
         <p className="rounded-lg border border-dashed bg-muted/30 px-4 py-4 text-sm text-muted-foreground">
-          {filter === "open" ? "Every epic is done." : "No epics are done yet."}
+          {filter === "open" ? `Every ${w.one} is done.` : `No ${w.many} are done yet.`}
         </p>
       )}
     </div>
   );
 }
+
+const ADD_LABEL = { task: "Task", bug: "Bug", story: "Story", subtask: "Sub-task" } as const;
 
 function ProgressLine({ p, label }: { p: Progress; label: string }) {
   const pct = p.items ? Math.round((p.done / p.items) * 100) : 0;
@@ -132,11 +148,13 @@ function ProgressLine({ p, label }: { p: Progress; label: string }) {
 
 function EpicCard({
   epic: e,
+  kind,
   projectId,
   projects,
   members,
 }: {
   epic: EpicView;
+  kind: Kind;
   projectId: string;
   projects: ProjectOption[];
   members: Member[];
@@ -145,16 +163,14 @@ function EpicCard({
   const { open } = useOpenTask();
   const listId = `epic-${e.id}-children`;
 
-  async function linkUnder(id: string) {
-    const res = await setTaskParent(id, e.id);
-    if (!res.ok) toast.error(`Created, but couldn't put it under ${e.key}: ${res.error}`);
-  }
+  // What can be added under it: an epic takes tasks, bugs and stories; a story takes sub-tasks, bugs and tasks.
+  const adds = kind === "epic" ? (["task", "bug", "story"] as const) : (["subtask", "bug", "task"] as const);
 
   return (
     <article aria-labelledby={`epic-${e.id}`} className={cn("overflow-hidden rounded-lg border bg-card shadow-xs", e.status === "done" && "bg-muted/30")}>
       <div className="space-y-3 p-4">
         <div className="flex items-start gap-2.5">
-          <TaskTypeIcon type="epic" className="mt-1 size-4" />
+          <TaskTypeIcon type={kind} className="mt-1 size-4" />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-mono text-[11px] text-muted-foreground">{e.key}</span>
@@ -196,21 +212,13 @@ function EpicCard({
             {e.children.length ? `${expanded ? "Hide" : "Show"} ${plural(e.children.length, "item")}` : "Nothing under it"}
           </Button>
           <div className="ml-auto flex gap-1.5">
-            <TaskDialog projects={projects} members={members} defaultProjectId={projectId} defaultWorkType="task" onCreated={linkUnder}>
-              <Button variant="ghost" size="sm" className="h-7 text-xs">
-                <PlusIcon /> Task
-              </Button>
-            </TaskDialog>
-            <TaskDialog projects={projects} members={members} defaultProjectId={projectId} defaultWorkType="bug" onCreated={linkUnder}>
-              <Button variant="ghost" size="sm" className="h-7 text-xs">
-                <PlusIcon /> Bug
-              </Button>
-            </TaskDialog>
-            <TaskDialog projects={projects} members={members} defaultProjectId={projectId} defaultWorkType="story" onCreated={linkUnder}>
-              <Button variant="outline" size="sm" className="h-7 text-xs">
-                <PlusIcon /> Story
-              </Button>
-            </TaskDialog>
+            {adds.map((t, i) => (
+              <TaskDialog key={t} projects={projects} members={members} defaultProjectId={projectId} defaultWorkType={t} defaultParentId={e.id}>
+                <Button variant={i === adds.length - 1 ? "outline" : "ghost"} size="sm" className="h-7 text-xs">
+                  <PlusIcon /> {ADD_LABEL[t]}
+                </Button>
+              </TaskDialog>
+            ))}
           </div>
         </div>
       </div>
@@ -249,6 +257,28 @@ function EpicCard({
                   <span className="truncate">{c.releaseName && c.releaseName !== e.releaseName ? `In ${c.releaseName}` : ""}</span>
                 )}
               </div>
+              {c.children && c.children.length > 0 && (
+                <ul className="mt-1 ml-6 space-y-1 border-l pl-3 sm:col-span-2" aria-label={`Under ${c.key}`}>
+                  {c.children.map((g) => (
+                    <li key={g.id} className="flex min-w-0 items-center gap-2.5">
+                      <TaskTypeIcon type={g.type} showTask />
+                      <span className="w-14 shrink-0 font-mono text-[11px] text-muted-foreground">{g.key}</span>
+                      <button
+                        type="button"
+                        onClick={() => open(g.key)}
+                        title={g.title}
+                        className={cn(
+                          "min-w-0 flex-1 truncate rounded-sm text-left text-sm hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                          g.status === "done" && "text-muted-foreground line-through decoration-muted-foreground/50",
+                        )}
+                      >
+                        {g.title}
+                      </button>
+                      <StatusBadge status={g.status} className="hidden md:inline-flex" />
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>

@@ -85,8 +85,8 @@ const PAGES: HelpEntry[] = [
     href: "/tasks",
     area: "Your work",
     page: {
-      title: "Tasks",
-      summary: "Every task you can see, one-off and recurring, across your projects and your personal tasks.",
+      title: "My tasks",
+      summary: "Your personal tasks: to-dos, habits and check-ins that belong to no project. They have no work type and no story points.",
       topics: [
         {
           title: "Task types",
@@ -100,7 +100,7 @@ const PAGES: HelpEntry[] = [
           points: [
             "Use the tabs to show all tasks or only one type.",
             "Search looks in task titles and notes.",
-            "Filter by project, status, priority and assignee. Filters combine.",
+            "Filter by status, priority and assignee. Filters combine. Project work is in each project (sidebar → Project).",
             "Filter by label to see tasks tagged with any of the chosen labels.",
             "Turn on Show paused to see recurring tasks that have been paused.",
             "Press ⌘K (Ctrl+K on Windows) anywhere to jump to a task by its ID or title, or to a project, person or page.",
@@ -177,25 +177,27 @@ const PAGES: HelpEntry[] = [
     area: "Projects",
     page: {
       title: "Project",
-      summary: "Everything in one project: a board of one-off tasks, its routines, and the full task list.",
+      summary: "One project: its dashboard, backlog, user stories, bugs and releases.",
       topics: [
         {
-          title: "Board",
+          title: "The project menu",
           points: [
-            "One-off tasks are grouped by status: To do, In progress, Blocked and Done.",
-            "Drag a card to move it to another column or reorder it. On a phone, press and hold a card first.",
-            "With a keyboard, focus a card's grip handle, press Space to pick it up, use the arrow keys to move it, then Space to drop it or Escape to cancel.",
-            "You can also open a card's ••• menu and choose Move to.",
-            "Log time straight from a task's ••• menu (Log time), without opening it.",
-            "Cards show the task type (epic, story, bug or sub-task; plain tasks have no icon), story points, labels, checklist progress, and a Waiting badge when the task is waiting on another task.",
-            "Use + at the top of a column, or New task, to add a task to this project.",
-            "Click a card's title to open and edit it.",
+            "The sidebar shows one project at a time. Click its name to switch to another project, or open All projects.",
+            "Under it: Dashboard, Backlog (with the current release and sprint beneath it), User Stories, Bugs and Releases.",
+            "Admins see a gear beside the project name. It opens the project's Administration: details, columns, fields and workflow, menu sections, members, goals and export.",
           ],
         },
         {
-          title: "Your own columns",
+          title: "Dashboard",
+          points: [
+            "The project opens on its Dashboard: progress, open stories, open bugs, blocked and overdue work.",
+            "Charts show the running sprint's burndown, each open release's progress and forecast, work by status, and bugs opened and closed over the last 8 weeks.",
+          ],
+        },
+        {
+          title: "Columns",
           body: [
-            "The owner or an admin can click Columns to rename, add, reorder or remove board columns, like Review or QA. Each column counts as one of the four statuses (To do, In progress, Blocked, Done), so progress and reports keep working.",
+            "An admin can open Administration → Columns to rename, add, reorder or remove board columns, like Review or QA. Each column counts as one of the four statuses (To do, In progress, Blocked, Done), so progress and reports keep working.",
           ],
         },
         {
@@ -206,7 +208,7 @@ const PAGES: HelpEntry[] = [
             "An item in a sprint is in that sprint's release. Moving it back to the release backlog keeps it in the release; moving it to the top backlog takes it out.",
             "A release also has Overview (progress, burnup, release notes) and Taskboard. A sprint has Overview (report and burndown), Taskboard, and Review & retro.",
             "Sprints run 1 to 4 weeks; only one can be active at a time. Complete sprint moves unfinished work into the release's next planned sprint, or back to the release backlog if there isn't one. Sprints past their end date complete automatically each morning, and the next planned sprint starts.",
-            "Older sprints that aren't in a release show on the Backlog under Sprints without a release. Edit a planned one to put it in a release.",
+            "New sprint is also on the project's Backlog (with or without a release) and in the New task window under Sprint. Sprints that aren't in a release show on the Backlog under Sprints. Edit a planned one to put it in a release.",
             "Give tasks story points from a task's ••• menu or its panel. Points count once, at the highest level that has them. Log time straight from the ••• menu.",
             "The burndown chart shows the work remaining each day against an ideal straight line, in story points or hours (the owner or an admin picks which in Reports → Effort and burndown).",
           ],
@@ -252,17 +254,16 @@ const PAGES: HelpEntry[] = [
         {
           title: "Fields and workflow",
           points: [
-            "Fields & workflow (project header, for the owner or an admin) adds custom fields to the project's tasks: text, number, pick-list, date or yes/no. A field can be needed before a task is marked Done.",
+            "Administration → Fields & workflow (admins) adds custom fields to the project's tasks: text, number, pick-list, date or yes/no. A field can be needed before a task is marked Done.",
             "The Workflow tab can limit status moves, for example so a task must go through In progress before Done. Moves that aren't allowed are refused on the board, in the panel and through the API.",
           ],
         },
         {
-          title: "Agile menu and creating work where you are",
+          title: "Creating work where you are",
           points: [
-            "The Agile group in the sidebar lists the projects you're on. Open one to jump to its Board, Backlog, Releases, Epics, Bugs, Goals or Members, and to its current releases with their current sprints.",
             "Create work where you stand: the backlog and every sprint have an add box with a kind picker (story, task, bug, epic). A release has New item. An epic has Story, Task and Bug. A story or task's panel has Add under this, under Type and effort.",
-            "Members lists who is on the project, added by hand or through a group. Only people on a project can see it and everything in it; admins see every project. The owner or an admin adds and removes people and groups there.",
-            "Sections (owner or admin) switches a project's sections off, or shows a section only to some groups or people, or hides it from some.",
+            "Only people on a project can see it and everything in it; admins see every project. Admins add and remove people and groups in Administration → Members.",
+            "Administration → Menu sections switches a project's sections off, or shows a section only to some groups or people.",
           ],
         },
         {
@@ -277,11 +278,11 @@ const PAGES: HelpEntry[] = [
           ],
         },
         {
-          title: "Epics",
+          title: "User Stories",
           points: [
-            "Epics lists the project's epics, each with how much of the work beneath it is done, its points and any open bugs.",
-            "Show items lists the stories, tasks and bugs directly under an epic, each with its own progress. + Story and + Bug create one already under that epic.",
-            "New epic creates an epic. Move an existing story under an epic from the story's panel (Parent).",
+            "User Stories lists the project's stories, each with how much of the work beneath it is done.",
+            "Show items lists a story's tasks and bugs, with each task's sub-tasks under it. + Sub-task, + Bug and + Task create one already under that story.",
+            "New story creates a story. A sub-task always needs a parent: a story, task or bug.",
           ],
         },
         {
@@ -289,35 +290,6 @@ const PAGES: HelpEntry[] = [
           points: [
             "Bugs lists every bug in the project: open, high or urgent, fixed in the last 30 days and fixed in total.",
             "Filter by open or fixed, and by release, to see what's left before you ship. Report a bug creates one.",
-          ],
-        },
-        {
-          title: "Goals",
-          body: [
-            "A goal groups tasks under an outcome, like \"Launch new pricing\". Create one with New goal, then Add tasks to link the project's tasks. Progress is linked tasks done out of all linked tasks. Mark achieved when it's done.",
-          ],
-        },
-        {
-          title: "Recurring and All tasks",
-          points: [
-            "Recurring lists the project's daily and weekly routines. Check them off here or on Today.",
-            "All tasks shows every task in the project as a list.",
-            "Log time on a one-off task straight from its row: hover it and click the clock (Log time), without opening it.",
-          ],
-        },
-        {
-          title: "The numbers at the top",
-          points: [
-            "Progress: completed one-off tasks out of all one-off tasks.",
-            "Recurring this period: routines checked off today (daily) or this week (weekly).",
-            "Blocked: tasks waiting on something. Overdue: tasks past their due date and not done.",
-          ],
-        },
-        {
-          title: "Manage and Export",
-          points: [
-            "Manage (owner or admin) edits the name, key, colour, dates, status and members. The key is the prefix of the project's task IDs, like WEB in WEB-12.",
-            "Export downloads this project's tasks in the format you choose.",
           ],
         },
       ],
@@ -1034,7 +1006,7 @@ const PAGES: HelpEntry[] = [
           title: "Making a group",
           points: [
             "New group: give it a name and add people. A person can be in several groups.",
-            "Put a group on a project from the project's Members tab: everyone in it becomes a member, and people added to the group later join too.",
+            "Put a group on a project from the project's Administration → Members: everyone in it becomes a member, and people added to the group later join too.",
             "Removing someone from the group takes them off its projects, unless they were also added to the project by hand.",
           ],
         },
@@ -1042,7 +1014,7 @@ const PAGES: HelpEntry[] = [
           title: "Where groups are used",
           points: [
             "Admin → Menus: show a sidebar menu only to some groups, or hide it from them.",
-            "A project's Sections: show a section (Backlog, Releases, Bugs…) only to some groups.",
+            "A project's menu sections (Administration): show a section (Backlog, User Stories, Bugs…) only to some groups.",
             "Deleting a group takes its people off the projects they were on only through it.",
           ],
         },
@@ -1060,7 +1032,7 @@ const PAGES: HelpEntry[] = [
         {
           title: "Rules",
           points: [
-            "Each menu (Inbox, Tasks, Projects, Agile, Stand-up, Reports, Export, Why) can be switched off for everyone.",
+            "Each menu (Inbox, My tasks, Projects, the project menu, Stand-up, Reports, Export, Why) can be switched off for everyone.",
             "Or show it only to chosen people and groups, or hide it from some of them.",
             "Someone who can't see a menu can't open its page either: typing its address takes them to Today.",
             "Admins always see every menu.",

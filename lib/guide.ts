@@ -89,7 +89,7 @@ export const TERMS: Term[] = [
   { group: "Setup", term: "Board column", text: "A column on a project's board. Each counts as To do, In progress, Blocked or Done." },
   { group: "Setup", term: "Custom field", text: "An extra field on a project's tasks: text, number, pick-list, date or yes/no." },
   { group: "Setup", term: "Workflow", text: "Rules for which status moves are allowed in a project." },
-  { group: "Setup", term: "Section", text: "A part of a project (Backlog, Releases, Epics, Bugs, Goals…) that can be switched off or limited to some people." },
+  { group: "Setup", term: "Section", text: "A part of a project (Dashboard, Backlog, User Stories, Bugs, Releases) that an admin can switch off or limit to some people." },
   { group: "Setup", term: "Menu rule", text: "Shows or hides a sidebar menu for some people or groups." },
   { group: "Setup", term: "Secrets file", text: "On self-hosted installs, the generated encryption key and other secrets. Without it the data can't be read: back it up." },
   { group: "Setup", term: "Setup code", text: "The one-time code printed in the log of a new install, needed on the first-run setup page to create the first admin." },

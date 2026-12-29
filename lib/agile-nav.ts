@@ -9,14 +9,15 @@ import { PROJECT_SECTIONS } from "./nav-items";
 import { planCtx, safeDecrypt } from "./planning";
 import type { AgileProject } from "@/components/app/agile-nav";
 
-const MAX = 10;
+/** The sidebar shows one project at a time; its switcher lists up to this many. */
+const MAX = 100;
 
 /** Sidebar "Agile" group: projects this person is on, their visible sections, current sprints and releases. */
 export async function loadAgileNav(user: CurrentUser): Promise<{ projects: AgileProject[]; more: number }> {
   const all = (await listProjects(user)).filter((p) => p.status !== "archived");
-  // Admins can see every project: in the sidebar show the ones they are on, unless they are on none.
-  const mine = user.role === "admin" ? all.filter((p) => p.memberIds.includes(user.id)) : all;
-  const list = (mine.length ? mine : all).slice(0, MAX);
+  // Projects you are on first; admins can switch to any project.
+  const mine = all.filter((p) => p.memberIds.includes(user.id));
+  const list = [...mine, ...all.filter((p) => !p.memberIds.includes(user.id))].slice(0, MAX);
   const more = all.length - list.length; // admins: the projects they aren't on are one click away
   if (!list.length) return { projects: [], more: 0 };
   const ids = list.map((p) => p.id);
@@ -61,6 +62,7 @@ export async function loadAgileNav(user: CurrentUser): Promise<{ projects: Agile
         id: p.id,
         name: p.name,
         color: p.color,
+        mine: p.memberIds.includes(user.id),
         sections: PROJECT_SECTIONS.filter((x) => s.has(x.key)).map((x) => ({ key: x.key, label: x.label })),
         releases: s.has("backlog") || s.has("releases")
           ? releases

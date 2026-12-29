@@ -69,7 +69,8 @@ async function NewTaskButton() {
   const { data, members } = await load();
   const projects = data.projects.map((p) => ({ id: p.id, name: p.name, color: p.color, memberIds: p.memberIds }));
   return (
-    <TaskDialog projects={projects} members={members}>
+    // Today is under My work: a task made here is personal (no project).
+    <TaskDialog projects={projects} members={members} personal>
       <Button>
         <PlusIcon /> New task
       </Button>

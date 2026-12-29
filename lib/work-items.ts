@@ -9,12 +9,12 @@ import { effectiveRelease } from "./releases";
 /** Progress of everything beneath an item (not the item itself). */
 export type Progress = { items: number; done: number; points: number; donePoints: number; bugsOpen: number };
 
-export type EpicChild = PlanTask & { progress: Progress; releaseName: string | null };
+export type EpicChild = PlanTask & { progress: Progress; releaseName: string | null; children?: EpicChild[] };
 export type EpicView = PlanTask & { progress: Progress; releaseName: string | null; children: EpicChild[] };
 
 export type EpicsData = {
   epics: EpicView[];
-  /** Stories and bugs that aren't under any epic. */
+  /** Stories (tasks, in the Stories view) and bugs that aren't under any epic (story). */
   outside: { stories: number; bugs: number };
 };
 
@@ -44,6 +44,15 @@ function progressOf(t: TaskView, totals: Map<string, EffortTotals>, below: TaskV
 
 /** Epics of a project with their direct children and roll-up progress. One-off tasks only. */
 export function buildEpics(tasks: TaskView[], releases: ReleaseName[]): EpicsData {
+  return buildTree(tasks, releases, "epic");
+}
+
+/** User stories with their tasks and bugs, and each of those with its sub-tasks. */
+export function buildStories(tasks: TaskView[], releases: ReleaseName[]): EpicsData {
+  return buildTree(tasks, releases, "story");
+}
+
+function buildTree(tasks: TaskView[], releases: ReleaseName[], top: "epic" | "story"): EpicsData {
   const oneOff = tasks.filter((t) => t.cadence === "once");
   const byId = new Map(oneOff.map((t) => [t.id, t]));
   const names = new Map(releases.map((r) => [r.id, r.name]));
@@ -70,7 +79,7 @@ export function buildEpics(tasks: TaskView[], releases: ReleaseName[]): EpicsDat
 
   const underEpic = new Set<string>();
   const epics = oneOff
-    .filter((t) => t.type === "epic")
+    .filter((t) => t.type === top)
     .map((e): EpicView => {
       const below = beneath(e.id);
       for (const b of below) underEpic.add(b.id);
@@ -80,7 +89,19 @@ export function buildEpics(tasks: TaskView[], releases: ReleaseName[]): EpicsDat
         releaseName: releaseOf(e),
         progress: progressOf(e, totals, below),
         children: kids
-          .map((k) => ({ ...toPlanTask(k), releaseName: releaseOf(k), progress: progressOf(k, totals, beneath(k.id)) }))
+          .map((k) => ({
+            ...toPlanTask(k),
+            releaseName: releaseOf(k),
+            progress: progressOf(k, totals, beneath(k.id)),
+            // Stories: show each task's and bug's sub-tasks under it.
+            children:
+              top === "story"
+                ? (children.get(k.id) ?? [])
+                    .map((id) => byId.get(id)!)
+                    .map((g) => ({ ...toPlanTask(g), releaseName: releaseOf(g), progress: progressOf(g, totals, beneath(g.id)) }))
+                    .sort(byStatusThenNumber)
+                : undefined,
+          }))
           .sort(byStatusThenNumber),
       };
     })
@@ -89,7 +110,8 @@ export function buildEpics(tasks: TaskView[], releases: ReleaseName[]): EpicsDat
   return {
     epics,
     outside: {
-      stories: oneOff.filter((t) => t.type === "story" && !underEpic.has(t.id)).length,
+      // Epics: stories outside any epic. Stories: tasks outside any story.
+      stories: oneOff.filter((t) => t.type === (top === "epic" ? "story" : "task") && !underEpic.has(t.id)).length,
       bugs: oneOff.filter((t) => t.type === "bug" && !underEpic.has(t.id)).length,
     },
   };

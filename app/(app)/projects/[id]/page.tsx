@@ -2,41 +2,27 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import {
-  ArrowLeftIcon,
-  CalendarRangeIcon,
-  DownloadIcon,
-  PlusIcon,
-  RepeatIcon,
-  LayoutListIcon,
-  Settings2Icon,
-  WorkflowIcon,
-} from "lucide-react";
-import { WorkflowDialog } from "@/components/projects/workflow-dialog";
+import { ArrowLeftIcon, CalendarRangeIcon, LayoutListIcon, Settings2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/app/url-tabs";
-import { MembersTab } from "@/components/projects/members-tab";
-import { SectionsDialog } from "@/components/projects/sections-dialog";
 import { visibleSections } from "@/lib/access";
 import type { SectionKey } from "@/lib/nav-items";
 import { EmptyState } from "@/components/page-header";
-import { ProjectDialog } from "@/components/projects/project-dialog";
-import { ProjectBoard } from "@/components/projects/project-board";
-import { StatusesButton } from "@/components/projects/statuses-dialog";
 import { prettyDay } from "@/components/projects/dates";
 import { MemberStack, ProjectMark, ProjectStatusBadge, TONE_CLASS, deadlineLabel } from "@/components/projects/project-bits";
-import { TaskDialog } from "@/components/tasks/task-dialog";
-import { TaskList } from "@/components/tasks/task-list";
+import { ProjectDashboard } from "@/components/projects/project-dashboard";
+import { ProjectCreateButton } from "@/components/projects/create-button";
+import { nextReleaseName } from "@/lib/release-name";
 import { BacklogTab } from "@/components/planning/backlog-tab";
-import { GoalsTab } from "@/components/planning/goals-tab";
 import { ReleasesTab } from "@/components/planning/releases-tab";
 import { EpicsView } from "@/components/planning/epics-view";
 import { BugsView } from "@/components/planning/bugs-view";
-import { bugReleases, buildEpics, releaseNames } from "@/lib/work-items";
+import { bugReleases, buildStories, releaseNames } from "@/lib/work-items";
 import { requireUser } from "@/lib/auth";
 import { getProject, listMembers, listProjects, listTasks } from "@/lib/data";
+import { loadBacklog } from "@/lib/planning";
 import { currentPeriods } from "@/lib/periods";
 import { cn } from "@/lib/utils";
 
@@ -74,7 +60,7 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
     visibleSections(user, [project]),
   ]);
   const sections = sectionMap.get(id) ?? new Set<SectionKey>();
-  const tabOrder: SectionKey[] = ["board", "backlog", "releases", "epics", "bugs", "goals", "recurring", "all", "members"];
+  const tabOrder: SectionKey[] = ["dashboard", "backlog", "stories", "bugs", "releases"];
   const shown = tabOrder.filter((k) => sections.has(k));
   const has = (k: SectionKey) => sections.has(k);
   const { today } = currentPeriods(user.timezone);
@@ -86,20 +72,15 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
     color: p.color,
     memberIds: p.memberIds,
   }));
+  const plan = has("dashboard") ? await loadBacklog(user, id, { kind: "top" }) : null;
 
   const oneOff = tasks.filter((t) => t.cadence === "once");
-  const recurring = tasks.filter((t) => t.cadence !== "once");
-  const done = oneOff.filter((t) => t.status === "done").length;
-  const blocked = oneOff.filter((t) => t.status === "blocked").length;
-  const overdue = oneOff.filter((t) => t.status !== "done" && t.dueDate && t.dueDate < today).length;
-  const recurringDone = recurring.filter((t) => !t.paused && t.doneThisPeriod).length;
-  const recurringActive = recurring.filter((t) => !t.paused).length;
-  const pct = oneOff.length ? Math.round((done / oneOff.length) * 100) : 0;
   const deadline = deadlineLabel(project.targetDate, today, project.status);
-  const epics = buildEpics(tasks, releases);
+  const stories = buildStories(tasks, releases);
   const bugs = oneOff.filter((t) => t.type === "bug");
-  const openEpics = epics.epics.filter((e) => e.status !== "done").length;
+  const openStories = stories.epics.filter((e) => e.status !== "done").length;
   const openBugs = bugs.filter((b) => b.status !== "done").length;
+  const isAdmin = user.role === "admin";
 
   return (
     <div className="space-y-6">
@@ -137,76 +118,33 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
-          <Button variant="outline" size="sm" asChild>
-            <Link href={`/export?projects=${project.id}`}>
-              <DownloadIcon /> Export
-            </Link>
-          </Button>
-          <StatusesButton projectId={project.id} canManage={project.canManage} />
-          {project.canManage && (
-            <SectionsDialog projectId={project.id} members={members}>
-              <Button variant="outline" size="sm">
-                <LayoutListIcon /> Sections
-              </Button>
-            </SectionsDialog>
-          )}
-          {project.canManage && (
-            <WorkflowDialog projectId={project.id}>
-              <Button variant="outline" size="sm">
-                <WorkflowIcon /> Fields &amp; workflow
-              </Button>
-            </WorkflowDialog>
-          )}
-          {project.canManage && (
-            <ProjectDialog members={members} project={project} currentUserId={user.id}>
-              <Button variant="outline" size="sm">
-                <Settings2Icon /> Manage
-              </Button>
-            </ProjectDialog>
-          )}
-          <TaskDialog projects={choices} members={members} defaultProjectId={project.id}>
-            <Button size="sm">
-              <PlusIcon /> New task
+          {isAdmin && (
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`/projects/${project.id}/admin`}>
+                <Settings2Icon /> Administration
+              </Link>
             </Button>
-          </TaskDialog>
+          )}
+          {shown.length > 0 && (
+            <ProjectCreateButton
+              projectId={project.id}
+              projects={choices}
+              members={members}
+              defaultTab={shown[0]}
+              tabs={shown}
+              canManageReleases={project.canManage}
+              suggestedRelease={nextReleaseName(releases.map((r) => r.name))}
+            />
+          )}
         </div>
       </header>
-
-      {/* Summary strip */}
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border lg:grid-cols-4">
-        <Stat label="Progress" value={`${pct}%`} hint={`${done} of ${oneOff.length} tasks done`}>
-          <div
-            className="mt-2.5 h-1 overflow-hidden rounded-full bg-foreground/[0.07]"
-            role="progressbar"
-            aria-label="Project progress"
-            aria-valuenow={pct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
-          </div>
-        </Stat>
-        <Stat label="Recurring this period" value={`${recurringDone}/${recurringActive}`} hint="Checked off today / this week" />
-        <Stat
-          label="Blocked"
-          value={String(blocked)}
-          hint={blocked ? "Needs attention" : "Nothing blocked"}
-          tone={blocked ? "danger" : undefined}
-        />
-        <Stat
-          label="Overdue"
-          value={String(overdue)}
-          hint={overdue ? "Past their due date" : "All on schedule"}
-          tone={overdue ? "danger" : undefined}
-        />
-      </dl>
 
       {/* Views */}
       {shown.length === 0 ? (
         <EmptyState
           icon={LayoutListIcon}
           title="No sections for you here"
-          description="The project owner has switched off or limited every section of this project."
+          description="An admin has switched off or limited every section of this project."
         />
       ) : (
         <UrlTabs values={shown} defaultValue={shown[0]} className="min-w-0 gap-4">
@@ -215,9 +153,9 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
               variant="line"
               className="h-9 max-w-full justify-start gap-4 overflow-x-auto overflow-y-hidden p-0 [scrollbar-width:none]"
             >
-              {has("board") && (
-                <TabsTrigger value="board" className={TAB_CLASS}>
-                  Board
+              {has("dashboard") && (
+                <TabsTrigger value="dashboard" className={TAB_CLASS}>
+                  Dashboard
                 </TabsTrigger>
               )}
               {has("backlog") && (
@@ -225,14 +163,9 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
                   Backlog
                 </TabsTrigger>
               )}
-              {has("releases") && (
-                <TabsTrigger value="releases" className={TAB_CLASS}>
-                  Releases
-                </TabsTrigger>
-              )}
-              {has("epics") && (
-                <TabsTrigger value="epics" className={TAB_CLASS}>
-                  Epics <TabCount n={openEpics} />
+              {has("stories") && (
+                <TabsTrigger value="stories" className={TAB_CLASS}>
+                  User Stories <TabCount n={openStories} />
                 </TabsTrigger>
               )}
               {has("bugs") && (
@@ -240,31 +173,16 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
                   Bugs <TabCount n={openBugs} />
                 </TabsTrigger>
               )}
-              {has("goals") && (
-                <TabsTrigger value="goals" className={TAB_CLASS}>
-                  Goals
-                </TabsTrigger>
-              )}
-              {has("recurring") && (
-                <TabsTrigger value="recurring" className={TAB_CLASS}>
-                  Recurring <TabCount n={recurring.length} />
-                </TabsTrigger>
-              )}
-              {has("all") && (
-                <TabsTrigger value="all" className={TAB_CLASS}>
-                  All tasks <TabCount n={tasks.length} />
-                </TabsTrigger>
-              )}
-              {has("members") && (
-                <TabsTrigger value="members" className={TAB_CLASS}>
-                  Members <TabCount n={project.memberIds.length} />
+              {has("releases") && (
+                <TabsTrigger value="releases" className={TAB_CLASS}>
+                  Releases
                 </TabsTrigger>
               )}
             </TabsList>
           </div>
-          {has("board") && (
-            <TabsContent value="board">
-              <ProjectBoard tasks={tasks} projects={choices} members={members} projectId={project.id} today={today} />
+          {has("dashboard") && (
+            <TabsContent value="dashboard">
+              <ProjectDashboard projectId={project.id} tasks={tasks} plan={plan} today={today} />
             </TabsContent>
           )}
           {has("backlog") && (
@@ -272,14 +190,14 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
               <BacklogTab projectId={project.id} canManage={project.canManage} />
             </TabsContent>
           )}
+          {has("stories") && (
+            <TabsContent value="stories">
+              <EpicsView kind="story" data={stories} projectId={project.id} projects={choices} members={members} />
+            </TabsContent>
+          )}
           {has("releases") && (
             <TabsContent value="releases">
               <ReleasesTab projectId={project.id} canManage={project.canManage} />
-            </TabsContent>
-          )}
-          {has("epics") && (
-            <TabsContent value="epics">
-              <EpicsView data={epics} projectId={project.id} projects={choices} members={members} />
             </TabsContent>
           )}
           {has("bugs") && (
@@ -295,41 +213,6 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
               />
             </TabsContent>
           )}
-          {has("goals") && (
-            <TabsContent value="goals">
-              <GoalsTab projectId={project.id} canManage={project.canManage} />
-            </TabsContent>
-          )}
-          {has("recurring") && (
-            <TabsContent value="recurring">
-              {recurring.length ? (
-                <TaskList tasks={recurring} projects={choices} members={members} />
-              ) : (
-                <EmptyState
-                  icon={RepeatIcon}
-                  title="No recurring tasks"
-                  description="Add daily stand-ups, weekly reviews or any routine the team checks off every period."
-                  action={
-                    <TaskDialog projects={choices} members={members} defaultProjectId={project.id} defaultCadence="daily">
-                      <Button variant="outline">
-                        <PlusIcon /> Add a recurring task
-                      </Button>
-                    </TaskDialog>
-                  }
-                />
-              )}
-            </TabsContent>
-          )}
-          {has("all") && (
-            <TabsContent value="all">
-              <TaskList tasks={tasks} projects={choices} members={members} selectable />
-            </TabsContent>
-          )}
-          {has("members") && (
-            <TabsContent value="members">
-              <MembersTab projectId={project.id} members={members} />
-            </TabsContent>
-          )}
         </UrlTabs>
       )}
     </div>
@@ -342,31 +225,6 @@ const TAB_CLASS =
 function TabCount({ n }: { n: number }) {
   return (
     <span className="rounded-[4px] bg-muted px-1.5 py-px text-[11px] font-medium text-muted-foreground tabular-nums">{n}</span>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  hint,
-  tone,
-  children,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  tone?: "danger";
-  children?: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col bg-card px-4 py-3.5">
-      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className={cn("mt-1 text-2xl font-semibold tracking-tight tabular-nums", tone === "danger" && "text-destructive")}>
-        {value}
-      </dd>
-      {hint && <dd className="text-xs text-muted-foreground">{hint}</dd>}
-      {children}
-    </div>
   );
 }
 

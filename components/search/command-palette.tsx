@@ -42,7 +42,7 @@ type Page = { href: string; label: string; icon: LucideIcon; keywords?: string; 
 
 const PAGES: Page[] = [
   { href: "/dashboard", label: "Today", icon: LayoutDashboardIcon, keywords: "dashboard home" },
-  { href: "/tasks", label: "Tasks", icon: ListTodoIcon, keywords: "list all" },
+  { href: "/tasks", label: "My tasks", icon: ListTodoIcon, keywords: "personal list" },
   { href: "/projects", label: "Projects", icon: FolderKanbanIcon, keywords: "boards" },
   { href: "/inbox", label: "Inbox", icon: BellIcon, keywords: "notifications mentions" },
   { href: "/standup", label: "Stand-up", icon: UsersRoundIcon, keywords: "standup daily yesterday" },

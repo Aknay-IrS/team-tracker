@@ -125,6 +125,8 @@ function EffortFields({
   return (
     <div className="space-y-4">
       <dl className="grid grid-cols-[6.5rem_1fr] items-center gap-x-3 gap-y-2.5 text-sm">
+        {data.projectId && (
+          <>
         <dt className="text-xs font-medium text-muted-foreground" id={ids.type}>
           Type
         </dt>
@@ -155,6 +157,8 @@ function EffortFields({
             </SelectContent>
           </Select>
         </dd>
+          </>
+        )}
 
         {data.projectId && data.type !== "epic" && (
           <>
@@ -208,6 +212,9 @@ function EffortFields({
           </>
         )}
 
+        {/* Personal tasks have no story points. */}
+        {data.projectId && (
+          <>
         <dt className="text-xs font-medium text-muted-foreground" id={ids.points}>
           Story points
         </dt>
@@ -256,6 +263,8 @@ function EffortFields({
             {customPoints ? "Use the scale" : "Other"}
           </button>
         </dd>
+          </>
+        )}
 
         <dt className="text-xs font-medium text-muted-foreground">
           <label htmlFor={ids.estimate}>Estimate</label>

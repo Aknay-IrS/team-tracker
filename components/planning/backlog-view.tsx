@@ -202,12 +202,23 @@ export function BacklogView({
                   </Button>
                 </CycleDialog>
               )
-            : canManageReleases && (
-                <ReleaseDialog projectId={projectId} suggestedName={nextReleaseName(data.releases.map((r) => r.name))}>
-                  <Button size="sm">
-                    <PlusIcon /> New release
-                  </Button>
-                </ReleaseDialog>
+            : (
+                <>
+                  {canManage && (
+                    <CycleDialog {...dialogProps}>
+                      <Button size="sm" variant="outline">
+                        <PlusIcon /> New sprint
+                      </Button>
+                    </CycleDialog>
+                  )}
+                  {canManageReleases && (
+                    <ReleaseDialog projectId={projectId} suggestedName={nextReleaseName(data.releases.map((r) => r.name))}>
+                      <Button size="sm">
+                        <PlusIcon /> New release
+                      </Button>
+                    </ReleaseDialog>
+                  )}
+                </>
               )}
         </div>
       </div>
@@ -273,13 +284,34 @@ export function BacklogView({
                 data.releases.map((r) => <ReleaseLaneCard key={r.id} lane={r} projectId={projectId} today={today} />)
               )}
             </section>
-            {(active || planned.length > 0 || completed.length > 0) && (
+            {active || planned.length > 0 || completed.length > 0 ? (
               <section aria-labelledby="loose-h" className="space-y-3">
                 <h3 id="loose-h" className="text-sm font-semibold">
-                  Sprints without a release
+                  {data.releases.length ? "Sprints without a release" : "Sprints"}
                 </h3>
-                <p className="-mt-2 text-xs text-muted-foreground">Edit a planned sprint to put it in a release.</p>
+                {data.releases.length > 0 && <p className="-mt-2 text-xs text-muted-foreground">Edit a planned sprint to put it in a release.</p>}
                 {sprintColumn}
+              </section>
+            ) : (
+              <section aria-labelledby="loose-h" className="space-y-3">
+                <h3 id="loose-h" className="text-sm font-semibold">
+                  Sprints
+                </h3>
+                <div className="rounded-lg border border-dashed bg-muted/30 px-4 py-5 text-center">
+                  <p className="text-sm font-medium">No sprint planned</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {canManage
+                      ? "Create a sprint, with or without a release, then drag work onto it from the top backlog."
+                      : "Sprints planned in this project show here."}
+                  </p>
+                  {canManage && (
+                    <CycleDialog {...dialogProps}>
+                      <Button size="sm" variant="outline" className="mt-3">
+                        <PlusIcon /> New sprint
+                      </Button>
+                    </CycleDialog>
+                  )}
+                </div>
               </section>
             )}
           </div>

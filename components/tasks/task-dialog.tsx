@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { CalendarDaysIcon, CalendarIcon, CircleDotIcon, PauseIcon, PlayIcon, RepeatIcon, Trash2Icon, XIcon } from "lucide-react";
+import { CalendarDaysIcon, CalendarIcon, CircleDotIcon, PauseIcon, PlayIcon, PlusIcon, RepeatIcon, Trash2Icon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -39,6 +39,7 @@ import { createTaskIn, getCreateOptions, type CreateOptions } from "@/app/action
 import type { Member, TaskView } from "@/lib/data";
 import type { Cadence, Priority, TaskStatus, TaskType } from "@/lib/db/schema";
 import { POINT_SCALE, SUBTASK_NEEDS_PARENT, TASK_TYPES, canBeParentOf } from "@/lib/effort";
+import { CycleDialog } from "@/components/planning/cycle-dialog";
 import { TaskTypeIcon } from "./type-icon";
 import { PriorityIcon, STATUS_STYLE } from "./badges";
 
@@ -81,7 +82,13 @@ type FormState = {
   cycleId: string;
 };
 
-function initialState(task?: TaskView, defaultProjectId?: string, defaultCadence?: Cadence, defaultWorkType?: TaskType): FormState {
+function initialState(
+  task?: TaskView,
+  defaultProjectId?: string,
+  defaultCadence?: Cadence,
+  defaultWorkType?: TaskType,
+  defaultParentId?: string,
+): FormState {
   if (task) {
     return {
       title: task.title,
@@ -112,7 +119,7 @@ function initialState(task?: TaskView, defaultProjectId?: string, defaultCadence
     workType: defaultWorkType ?? "task",
     points: NO_POINTS,
     estimate: "",
-    parentId: NO_PARENT,
+    parentId: defaultParentId ?? NO_PARENT,
     releaseId: NO_RELEASE,
     cycleId: BACKLOG,
   };
@@ -125,6 +132,8 @@ export function TaskDialog({
   defaultProjectId,
   defaultCadence,
   defaultWorkType,
+  defaultParentId,
+  personal = false,
   onCreated,
   onDone,
   children,
@@ -136,6 +145,10 @@ export function TaskDialog({
   defaultCadence?: Cadence;
   /** Work type picked when the dialog opens for a new task. */
   defaultWorkType?: TaskType;
+  /** Parent picked when the dialog opens for a new task (e.g. Add task on a story). */
+  defaultParentId?: string;
+  /** My tasks: a personal task only. No project, work type or story points. */
+  personal?: boolean;
   /** Called with the new task's id after a create succeeds (before onDone). */
   onCreated?: (id: string) => void | Promise<void>;
   /** Called after a successful save / pause toggle ("saved") or delete ("deleted"). */
@@ -143,7 +156,7 @@ export function TaskDialog({
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<FormState>(() => initialState(task, defaultProjectId, defaultCadence, defaultWorkType));
+  const [form, setForm] = useState<FormState>(() => initialState(task, personal ? undefined : defaultProjectId, defaultCadence, defaultWorkType, defaultParentId));
   const [pending, startTransition] = useTransition();
   const editing = Boolean(task);
   const [opts, setOpts] = useState<{ projectId: string; data: CreateOptions } | null>(null);
@@ -176,7 +189,7 @@ export function TaskDialog({
 
   function onOpenChange(next: boolean) {
     if (next) {
-      setForm(initialState(task, defaultProjectId, defaultCadence, defaultWorkType));
+      setForm(initialState(task, personal ? undefined : defaultProjectId, defaultCadence, defaultWorkType, defaultParentId));
       setOpts(null); // fresh parents, releases and sprints each time
     }
     setOpen(next);
@@ -215,6 +228,16 @@ export function TaskDialog({
     setForm((f) => ({ ...f, cycleId: value }));
   }
 
+  /** A sprint made from this dialog: reload the lists, then pick it. */
+  async function onSprintCreated(cycleId: string) {
+    const projectId = form.projectId;
+    const res = await getCreateOptions(projectId);
+    if (!res.ok) return;
+    setOpts({ projectId, data: res.data });
+    const made = res.data.sprints.find((c) => c.id === cycleId);
+    setForm((f) => (f.projectId !== projectId ? f : { ...f, cycleId, releaseId: made?.releaseId ?? f.releaseId }));
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.title.trim()) {
@@ -246,8 +269,8 @@ export function TaskDialog({
         dueDate: form.cadence === "once" ? form.dueDate : "",
         ...(!editing && form.cadence === "once"
           ? {
-              workType: form.workType,
-              points: form.points === NO_POINTS ? null : Number(form.points),
+              workType: form.projectId === PERSONAL ? "task" : form.workType,
+              points: form.projectId === PERSONAL || form.points === NO_POINTS ? null : Number(form.points),
               estimate: form.estimate.trim() || undefined,
             }
           : {}),
@@ -348,8 +371,9 @@ export function TaskDialog({
             </div>
 
             <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-              <div className="grid gap-2">
-                <Label htmlFor={`project-${idp}`}>Project</Label>
+              {!personal && (
+                <div className="grid gap-2">
+                  <Label htmlFor={`project-${idp}`}>Project</Label>
                 <Select value={form.projectId} onValueChange={onProjectChange}>
                   <SelectTrigger id={`project-${idp}`} className="w-full">
                     <SelectValue />
@@ -368,7 +392,8 @@ export function TaskDialog({
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+                </div>
+              )}
 
               <div className="grid gap-2">
                 <Label htmlFor={`assignee-${idp}`}>Assignee</Label>
@@ -462,7 +487,10 @@ export function TaskDialog({
             </div>
 
             {!editing && form.cadence === "once" && (
-              <div className="grid gap-x-4 gap-y-5 sm:grid-cols-3">
+              <div className={cn("grid gap-x-4 gap-y-5", form.projectId === PERSONAL ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
+                {/* A personal task is a plain task: no work type, no story points. */}
+                {form.projectId !== PERSONAL && (
+                  <>
                 <div className="grid gap-2">
                   <Label htmlFor={`worktype-${idp}`}>Work type</Label>
                   <Select value={form.workType} onValueChange={(v) => onWorkTypeChange(v as TaskType)}>
@@ -495,6 +523,8 @@ export function TaskDialog({
                     </SelectContent>
                   </Select>
                 </div>
+                  </>
+                )}
                 <div className="grid gap-2">
                   <Label htmlFor={`estimate-${idp}`}>
                     Estimate <span className="font-normal text-muted-foreground">(hours)</span>
@@ -591,7 +621,24 @@ export function TaskDialog({
                     </SelectContent>
                   </Select>
                   {options && options.sprints.length === 0 && (
-                    <p className="text-xs text-muted-foreground">No sprints planned. It goes to the backlog.</p>
+                    <p className="text-xs text-muted-foreground">
+                      {options.newSprint ? "No sprints yet. Create one, or leave it in the backlog." : "No sprints yet. It goes to the backlog."}
+                    </p>
+                  )}
+                  {options?.newSprint && (
+                    <CycleDialog
+                      projectId={form.projectId}
+                      defaultStart={options.newSprint.defaultStart}
+                      nextName={options.newSprint.nextName}
+                      taken={options.newSprint.taken}
+                      releases={options.releases.map((r) => ({ id: r.id, name: r.name || "Release" }))}
+                      defaultReleaseId={form.releaseId === NO_RELEASE ? null : form.releaseId}
+                      onSaved={onSprintCreated}
+                    >
+                      <Button type="button" variant="outline" size="sm" className="justify-self-start">
+                        <PlusIcon /> New sprint
+                      </Button>
+                    </CycleDialog>
                   )}
                 </div>
               </div>

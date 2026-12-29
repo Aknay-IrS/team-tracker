@@ -4,9 +4,10 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { canAccessProject, getTask, listTasks } from "@/lib/data";
+import { canAccessProject, canManageProject, getTask, listTasks } from "@/lib/data";
 import { decrypt } from "@/lib/crypto";
-import { planCtx } from "@/lib/planning";
+import { currentPeriods } from "@/lib/periods";
+import { nextMonday, occupiedEnd, planCtx } from "@/lib/planning";
 import { CHILD_TYPES, TASK_TYPE_LABEL, canBeParentOf } from "@/lib/effort";
 import type { TaskType } from "@/lib/db/schema";
 import { planTask } from "./cycles";
@@ -93,6 +94,12 @@ export type CreateOptions = {
   releases: { id: string; name: string; status: string }[];
   /** Planned and running sprints; a sprint inside a release carries that release. */
   sprints: { id: string; name: string; status: string; releaseId: string | null }[];
+  /** Set when this person may plan sprints: what the New sprint form starts with. */
+  newSprint: {
+    defaultStart: string;
+    nextName: string;
+    taken: { id: string; name: string; startDate: string; endDate: string }[];
+  } | null;
 };
 
 const safe = (v: string, c: string) => {
@@ -107,10 +114,11 @@ const MAX_PARENTS = 500;
 export async function getCreateOptions(projectId: string): Promise<{ ok: true; data: CreateOptions } | { ok: false; error: string }> {
   const user = await requireUser();
   if (!id.safeParse(projectId).success || !(await canAccessProject(user, projectId))) return { ok: false, error: "Project not found." };
-  const [tasks, releaseRows, cycleRows] = await Promise.all([
+  const [tasks, releaseRows, cycleRows, canPlan] = await Promise.all([
     listTasks(user, { projectIds: [projectId], includePaused: true }),
     db.select().from(schema.releases).where(eq(schema.releases.projectId, projectId)),
     db.select().from(schema.cycles).where(eq(schema.cycles.projectId, projectId)),
+    canManageProject(user, projectId),
   ]);
   const parents = tasks
     .filter((t) => t.cadence === "once" && t.status !== "done" && CHILD_TYPES[t.type].length > 0)
@@ -124,7 +132,21 @@ export async function getCreateOptions(projectId: string): Promise<{ ok: true; d
     .filter((c) => c.status !== "completed")
     .sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""))
     .map((c) => ({ id: c.id, name: safe(c.name, planCtx.cycleName(c.id)), status: c.status, releaseId: c.releaseId ?? null }));
-  return { ok: true, data: { parents, releases, sprints } };
+  let newSprint: CreateOptions["newSprint"] = null;
+  if (canPlan) {
+    // Same defaults as the Backlog's New sprint: the Monday after the last sprint.
+    const taken = cycleRows.map((c) => ({
+      id: c.id,
+      name: safe(c.name, planCtx.cycleName(c.id)),
+      startDate: c.startDate,
+      endDate: occupiedEnd(c, user.timezone),
+    }));
+    let defaultStart = nextMonday(currentPeriods(user.timezone).today);
+    const latestEnd = taken.reduce((m, c) => (c.endDate > m ? c.endDate : m), "");
+    if (latestEnd >= defaultStart) defaultStart = nextMonday(latestEnd);
+    newSprint = { defaultStart, nextName: `Sprint ${cycleRows.length + 1}`, taken };
+  }
+  return { ok: true, data: { parents, releases, sprints, newSprint } };
 }
 
 /**

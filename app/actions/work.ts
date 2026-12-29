@@ -159,7 +159,8 @@ export async function saveTask(input: TaskInput): Promise<ActionResult> {
     if (estimateMinutes === null) return fail('Use hours for the estimate, for example "6", "6h", "1h 30m" or "2d".');
     if (estimateMinutes > MAX_ESTIMATE_MINUTES) return fail("That estimate is more than 1,000 hours. Split the work into smaller tasks.");
   }
-  const workType = t.cadence === "once" ? (t.workType ?? "task") : null;
+  // A personal task (no project) is always a plain task with no story points.
+  const workType = t.cadence === "once" ? (t.projectId ? (t.workType ?? "task") : "task") : null;
   let parentId: string | null = null;
   if (workType && t.parentId) {
     if (!t.projectId) return fail("Personal tasks can't have a parent.");
@@ -184,7 +185,7 @@ export async function saveTask(input: TaskInput): Promise<ActionResult> {
     createdById: user.id,
     completedAt: status === "done" ? new Date() : null,
     ...(t.cadence === "once"
-      ? { type: workType ?? "task", parentId, points: t.points ?? null, estimateMinutes }
+      ? { type: workType ?? "task", parentId, points: t.projectId ? (t.points ?? null) : null, estimateMinutes }
       : {}),
   });
   await recordActivity({ taskId: id, actorId: user.id, kind: "created", data: {} });

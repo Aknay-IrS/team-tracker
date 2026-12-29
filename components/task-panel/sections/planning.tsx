@@ -62,7 +62,7 @@ export function PlanningSection({ taskId, canEdit }: TaskSectionProps) {
               <dt className="text-xs font-medium text-muted-foreground">Goal</dt>
               <dd className="min-w-0">
                 {data.goals.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No goals in this project yet. Add them on the project&apos;s Goals tab.</p>
+                  <p className="text-xs text-muted-foreground">No goals in this project yet. An admin adds them in the project&apos;s Administration.</p>
                 ) : (
                   <Select
                     value={data.goalId ?? NONE}
@@ -98,7 +98,7 @@ export function PlanningSection({ taskId, canEdit }: TaskSectionProps) {
                   <dt className="text-xs font-medium text-muted-foreground">Sprint</dt>
                   <dd className="min-w-0">
                     {data.cycles.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">No sprints planned. Open a release on the project&apos;s Backlog and create one there.</p>
+                      <p className="text-xs text-muted-foreground">No sprints yet. Create one with New sprint on the project&apos;s Backlog.</p>
                     ) : (
                       <Select
                         value={data.cycleId ?? NONE}
