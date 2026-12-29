@@ -480,7 +480,7 @@ function ItemRow({
       >
         {t.title}
       </button>
-      <StatusBadge status={t.status} className="hidden sm:inline-flex" />
+      <StatusBadge status={t.status} label={t.statusName} className="hidden sm:inline-flex" />
       <span className="flex w-7 shrink-0 justify-end">
         <PointsChip points={t.points} />
       </span>

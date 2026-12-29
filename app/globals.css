@@ -118,11 +118,12 @@
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 14%);
   --ring: oklch(0.62 calc(var(--brand-c) * 0.8) var(--brand-h));
-  --chart-1: oklch(0.68 calc(var(--brand-c) * 0.8) var(--brand-h));
-  --chart-2: oklch(0.72 0.12 190);
-  --chart-3: oklch(0.8 0.13 75);
-  --chart-4: oklch(0.7 0.16 20);
-  --chart-5: oklch(0.7 0.13 300);
+  /* Dark chart colours: kept inside L 0.48–0.70 and checked for colour-blind separation. */
+  --chart-1: oklch(0.66 calc(var(--brand-c) * 0.8) var(--brand-h));
+  --chart-2: oklch(0.68 0.12 190);
+  --chart-3: oklch(0.7 0.13 75);
+  --chart-4: oklch(0.64 0.17 20);
+  --chart-5: oklch(0.66 0.14 300);
   --sidebar: oklch(0.185 0.009 260);
   --sidebar-foreground: oklch(0.88 0.006 260);
   --sidebar-primary: oklch(0.68 calc(var(--brand-c) * 0.8) var(--brand-h));

@@ -74,6 +74,8 @@ export type TaskView = {
   cycleId: string | null;
   releaseId: string | null;
   customStatusId: string | null;
+  /** The project's own name for its status (like QA), when the project has its own statuses. */
+  statusName: string | null;
   /** Order within a board column. */
   position: number;
   /** Product backlog order; null = not ranked yet. */
@@ -276,6 +278,27 @@ export async function listTasks(user: CurrentUser, f: TaskFilters = {}): Promise
   const labelsByTask = new Map<string, string[]>();
   for (const l of labelRows) labelsByTask.set(l.taskId, [...(labelsByTask.get(l.taskId) ?? []), l.labelId]);
 
+  // Projects with their own statuses: the status name each task shows (like QA instead of In progress).
+  const projectIds = [...new Set(visible.map((r) => r.task.projectId).filter((p): p is string => !!p))];
+  const statusRows = projectIds.length
+    ? await db
+        .select()
+        .from(schema.projectStatuses)
+        .where(inArray(schema.projectStatuses.projectId, projectIds))
+        .orderBy(asc(schema.projectStatuses.position), asc(schema.projectStatuses.createdAt))
+    : [];
+  const statusName = (t: { projectId: string | null; status: TaskStatus; customStatusId: string | null }) => {
+    if (!t.projectId || !statusRows.length) return null;
+    const list = statusRows.filter((x) => x.projectId === t.projectId);
+    const own = list.find((x) => x.id === t.customStatusId && x.category === t.status) ?? list.find((x) => x.category === t.status);
+    if (!own) return null;
+    try {
+      return decrypt(own.name, `project_status:${own.id}:name`);
+    } catch {
+      return null;
+    }
+  };
+
   const q = f.q?.trim().toLowerCase();
   const out: TaskView[] = [];
   for (const r of visible) {
@@ -314,6 +337,7 @@ export async function listTasks(user: CurrentUser, f: TaskFilters = {}): Promise
       cycleId: t.cycleId,
       releaseId: t.releaseId,
       customStatusId: t.customStatusId,
+      statusName: t.cadence === "once" ? statusName(t) : null,
       position: t.position,
       rank: t.rank,
       parentId: t.parentId,

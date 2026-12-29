@@ -33,8 +33,9 @@ export const GUIDES: Guide[] = [
           "Inbox: mentions, assignments and updates on tasks you watch.",
           "My work: Today, Inbox and My tasks (your personal tasks, not tied to any project).",
           "Team: Projects, Stand-up, Reports and Export.",
-          "Project: one project at a time. Click its name to switch. Under it: Dashboard, Backlog (with the current release and sprint), User Stories, Bugs and Releases.",
-          "Admins see a gear beside the project name for its Administration.",
+          "Project: one project at a time. Under it: Dashboard, Backlog (with the current release and sprint), User Stories, Bugs and Releases.",
+          "Inside a project, Switch to… at the top right moves you to another project.",
+          "Admins see an Admin button beside the project name for its Administration.",
         ],
       },
       {
@@ -112,7 +113,7 @@ export const GUIDES: Guide[] = [
         points: [
           "Projects → New project: name, colour, and optionally start and target dates.",
           "The key (like WEB) becomes the prefix of its task IDs; change it later in Administration → Project details. You become the owner.",
-          "Everything else about the project is in its Administration: the gear beside the project name in the sidebar (admins only).",
+          "Everything else about the project is in its Administration: the Admin button beside the project name in the sidebar (admins only).",
         ],
         link: { href: "/projects", label: "Open Projects" },
       },
@@ -127,7 +128,8 @@ export const GUIDES: Guide[] = [
       {
         title: "Shape the board",
         points: [
-          "Administration → Columns: rename, add (like Review or QA), reorder or remove. Each column counts as To do, In progress, Blocked or Done, so reports keep working.",
+          "Administration → Statuses and taskboard: add your own statuses (like QA or In review), rename, reorder or remove them. Each counts as To do, In progress, Blocked or Done, so reports keep working.",
+          "The eye on each status chooses whether it shows as a column on the sprint and release taskboard. Items in a hidden status are counted under the board.",
           "Gauge icon on a column: set a work-in-progress limit. The count turns red when the column holds more.",
         ],
       },
@@ -257,6 +259,14 @@ export const GUIDES: Guide[] = [
       {
         title: "Use the release charts",
         body: "The release Overview shows burnup and burndown when the release has dates, with the open points, pace and forecast finish day.",
+      },
+      {
+        title: "Chart bugs and stories",
+        body: "In Bugs or User Stories, open the Charts view and choose Add a chart: Pie, Bar, Gantt or Burndown. Charts count what the filters above select. Admins can make a chart for everyone on the project and add it to the project Dashboard from its menu.",
+      },
+      {
+        title: "Shape the project dashboard",
+        body: "The Dashboard starts with Project milestones: the roadmap, what's hot (days to go, effort left, open sprints, burnup) and recently closed releases. Admins use Add widget to put project charts beside it, and the arrows and × to move or remove widgets. Anyone can fold a widget away.",
       },
       {
         title: "See every project at once",

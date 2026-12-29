@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { ArrowDownIcon, ArrowUpIcon, Columns3Icon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, Columns3Icon, EyeIcon, EyeOffIcon, Loader2Icon, PlusIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,6 +34,7 @@ import {
   renameStatus,
   reorderStatuses,
   setStatusCategory,
+  setStatusOnTaskboard,
   startCustomStatuses,
   type ManagedStatus,
 } from "@/app/actions/statuses";
@@ -42,13 +43,13 @@ import type { TaskStatus } from "@/lib/db/schema";
 import { cn } from "@/lib/utils";
 import { COLUMN_ACCENT } from "./project-board";
 
-/** "Columns" button for the project header; renders nothing for people who can't manage the project. */
+/** "Statuses" button; renders nothing for people who can't manage the project. */
 export function StatusesButton({ projectId, canManage }: { projectId: string; canManage: boolean }) {
   if (!canManage) return null;
   return (
     <StatusesDialog projectId={projectId}>
       <Button variant="outline" size="sm">
-        <Columns3Icon /> Columns
+        <Columns3Icon /> Statuses
       </Button>
     </StatusesDialog>
   );
@@ -100,12 +101,13 @@ export function StatusesDialog({ projectId, children }: { projectId: string; chi
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{children}</DialogTrigger>
-      <DialogContent className="gap-5 sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Board columns</DialogTitle>
+          <DialogTitle>Statuses</DialogTitle>
           <DialogDescription>
-            Name the steps your team works through. Each column counts as To do, In progress, Blocked or Done in reports
-            and filters.
+            The statuses a task can have, in order. Add as many of your own as you need, like QA, In review or Won&apos;t fix. Each
+            status counts as To do, In progress, Blocked or Done, so progress and reports keep working. The eye chooses which
+            statuses are columns on the sprint taskboard.
           </DialogDescription>
         </DialogHeader>
 
@@ -117,9 +119,9 @@ export function StatusesDialog({ projectId, children }: { projectId: string; chi
           </div>
         ) : statuses.length === 0 ? (
           <div className="rounded-lg border border-dashed bg-muted/30 px-4 py-5 text-sm">
-            <p className="font-medium">This board uses the four standard columns.</p>
+            <p className="font-medium">This project uses the four standard statuses.</p>
             <p className="mt-1 text-muted-foreground">
-              Customise them to rename columns or add steps like “Review” or “QA”. Tasks stay where they are.
+              Add your own to rename them or add steps like “In review” or “QA”. Tasks keep their status.
             </p>
             <div className="mt-3 flex flex-wrap gap-1.5" aria-hidden>
               {STATUSES.map((s) => (
@@ -133,14 +135,20 @@ export function StatusesDialog({ projectId, children }: { projectId: string; chi
               className="mt-4"
               size="sm"
               disabled={pending}
-              onClick={() => run(() => startCustomStatuses(projectId), "Columns are now customisable")}
+              onClick={() => run(() => startCustomStatuses(projectId), "You can now add your own statuses")}
             >
-              {pending ? <Loader2Icon className="animate-spin" /> : <Columns3Icon />} Customise columns
+              {pending ? <Loader2Icon className="animate-spin" /> : <PlusIcon />} Add your own statuses
             </Button>
           </div>
         ) : (
           <div className="space-y-3">
-            <ol className="divide-y overflow-hidden rounded-lg border" aria-label="Columns, in board order">
+            <div className="hidden items-center gap-2 px-2 text-[11px] font-medium text-muted-foreground sm:flex" aria-hidden>
+              <span className="ml-5 flex-1">Status</span>
+              <span className="w-14 text-right">Tasks</span>
+              <span className="w-[8.5rem]">Counts as</span>
+              <span className="w-[7.5rem] text-center">On taskboard · order</span>
+            </div>
+            <ol className="divide-y overflow-hidden rounded-lg border" aria-label="Statuses, in order">
               {statuses.map((s, i) => (
                 <StatusRow
                   key={s.id}
@@ -156,10 +164,12 @@ export function StatusesDialog({ projectId, children }: { projectId: string; chi
                     )
                   }
                   onMove={(dir) => move(i, dir)}
+                  onTaskboard={(on) => run(() => setStatusOnTaskboard(s.id, on), on ? `“${s.name}” shows on the taskboard` : `“${s.name}” hidden from the taskboard`)}
                   onDelete={() => setDeleting(s)}
                 />
               ))}
             </ol>
+            {statuses.length >= 12 && <p className="text-xs text-muted-foreground">A project can have up to 12 statuses.</p>}
             <AddStatus disabled={pending || statuses.length >= 12} onAdd={(name, category) => run(() => addStatus(projectId, { name, category }), `Added “${name}”`)} />
           </div>
         )}
@@ -225,6 +235,7 @@ function StatusRow({
   onRename,
   onCategory,
   onMove,
+  onTaskboard,
   onDelete,
 }: {
   status: ManagedStatus;
@@ -234,6 +245,7 @@ function StatusRow({
   onRename: (name: string) => void;
   onCategory: (c: TaskStatus) => void;
   onMove: (dir: -1 | 1) => void;
+  onTaskboard: (on: boolean) => void;
   onDelete: () => void;
 }) {
   const [name, setName] = useState(status.name);
@@ -266,14 +278,26 @@ function StatusRow({
           }
         }}
         maxLength={40}
-        aria-label="Column name"
+        aria-label="Status name"
         className="h-8 min-w-0 flex-1 border-transparent px-2 shadow-none hover:border-input focus-visible:border-ring"
       />
-      <span className="hidden w-14 shrink-0 text-right text-xs text-muted-foreground tabular-nums sm:block" title="Tasks in this column">
+      <span className="hidden w-14 shrink-0 text-right text-xs text-muted-foreground tabular-nums sm:block" title="Tasks with this status">
         {status.taskCount} task{status.taskCount === 1 ? "" : "s"}
       </span>
-      <CategorySelect value={status.category} onChange={onCategory} disabled={disabled} label={`Category for ${status.name}`} />
+      <CategorySelect value={status.category} onChange={onCategory} disabled={disabled} label={`${status.name} counts as`} />
       <div className="flex shrink-0 items-center">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-pressed={status.onTaskboard}
+          aria-label={status.onTaskboard ? `${status.name}: on the sprint taskboard. Hide it` : `${status.name}: hidden from the sprint taskboard. Show it`}
+          title={status.onTaskboard ? "On the sprint taskboard (click to hide)" : "Hidden from the sprint taskboard (click to show)"}
+          disabled={disabled}
+          onClick={() => onTaskboard(!status.onTaskboard)}
+          className={cn(!status.onTaskboard && "text-muted-foreground/60")}
+        >
+          {status.onTaskboard ? <EyeIcon /> : <EyeOffIcon />}
+        </Button>
         <Button variant="ghost" size="icon-sm" aria-label={`Move ${status.name} up`} disabled={disabled || first} onClick={() => onMove(-1)}>
           <ArrowUpIcon />
         </Button>
@@ -311,20 +335,23 @@ function AddStatus({ disabled, onAdd }: { disabled: boolean; onAdd: (name: strin
     >
       <div className="min-w-0 flex-1 space-y-1.5">
         <Label htmlFor="new-status" className="text-xs text-muted-foreground">
-          New column
+          New status
         </Label>
         <Input
           id="new-status"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. In review"
+          placeholder="e.g. QA, In review, Won't fix"
           maxLength={40}
           className="h-8"
         />
       </div>
-      <CategorySelect value={category} onChange={setCategory} label="Category for the new column" />
-      <Button type="submit" size="sm" variant="secondary" disabled={disabled || !name.trim()}>
-        <PlusIcon /> Add
+      <div className="shrink-0 space-y-1.5">
+        <Label className="text-xs text-muted-foreground">Counts as</Label>
+        <CategorySelect value={category} onChange={setCategory} label="The new status counts as" />
+      </div>
+      <Button type="submit" size="sm" disabled={disabled || !name.trim()}>
+        <PlusIcon /> Add status
       </Button>
     </form>
   );
@@ -356,10 +383,10 @@ function DeleteStatus({
           <AlertDialogTitle>Delete “{status.name}”?</AlertDialogTitle>
           <AlertDialogDescription>
             {others.length === 0
-              ? "This is the last custom column, so the board goes back to the four standard columns. Tasks keep their status."
+              ? "This is the last of your own statuses, so the project goes back to the four standard statuses. Tasks keep their status."
               : status.taskCount
-                ? `Its ${status.taskCount} task${status.taskCount === 1 ? "" : "s"} will move to another column first.`
-                : "The column is empty, nothing else changes."}
+                ? `Its ${status.taskCount} task${status.taskCount === 1 ? "" : "s"} will move to another status first.`
+                : "No task has this status, nothing else changes."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {needsTarget && (
@@ -386,7 +413,7 @@ function DeleteStatus({
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction variant="destructive" disabled={needsTarget && !target} onClick={() => onConfirm(needsTarget ? target : null)}>
-            Delete column
+            Delete status
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -127,6 +127,8 @@ export const projects = pgTable("projects", {
   targetDate: date("target_date"),
   /** What burndown charts count for this project. */
   burndownUnit: burndownUnitEnum("burndown_unit").notNull().default("points"),
+    /** The project Dashboard's widgets have been chosen by an admin (else: the default, Project milestones). */
+    dashboardSet: boolean("dashboard_set").notNull().default(false),
   /** Scrum: the long-term objective the product backlog serves (encrypted). */
   productGoal: text("product_goal"),
   /** Scrum: Definition of Done, one item per line (encrypted). */
@@ -406,6 +408,8 @@ export const projectStatuses = pgTable(
     name: text("name").notNull(), // encrypted
     category: taskStatusEnum("category").notNull(),
     position: doublePrecision("position").notNull().default(0),
+    /** Shown as a column on sprint and release taskboards (Tuleap: taskboard column mapping). */
+    onTaskboard: boolean("on_taskboard").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("project_statuses_project_idx").on(t.projectId)],
@@ -975,4 +979,60 @@ export const boardWipLimits = pgTable(
     wip: integer("wip").notNull(),
   },
   (t) => [primaryKey({ columns: [t.projectId, t.columnKey] })],
+);
+
+/* ─── Tracker charts and the project dashboard (Tuleap: charts renderer, project dashboard widgets) ─── */
+
+export type ChartTracker = "bugs" | "stories";
+export type ChartType = "pie" | "bar" | "gantt" | "burndown";
+/** What a chart plots, plus the view's search criteria saved with it (used on the dashboard). */
+export type ChartConfig = {
+  /** Pie and bar: the list field to count by. */
+  field?: string;
+  /** Bar: a second list field that splits each bar. */
+  groupBy?: string | null;
+  /** Gantt: start and end date fields, and the time scale. */
+  start?: string;
+  end?: string;
+  scale?: "week" | "month" | "year";
+  /** Burndown: "current" (the running sprint), "sprint:<id>" or "release:<id>". */
+  milestone?: string;
+  /** The view's criteria when the chart was saved: open / done / all, and a release filter (bugs). */
+  criteria?: { show?: "open" | "done" | "all"; release?: string | null };
+};
+
+export const trackerCharts = pgTable(
+  "tracker_charts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    tracker: text("tracker").$type<ChartTracker>().notNull(),
+    type: text("type").$type<ChartType>().notNull(),
+    title: text("title").notNull(), // encrypted
+    config: jsonb("config").$type<ChartConfig>().notNull().default({}),
+    /** Null = a project chart everyone on the project sees (made by an admin); else a personal chart. */
+    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "cascade" }),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    position: doublePrecision("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("tracker_charts_project_idx").on(t.projectId)],
+);
+
+export const projectDashboardWidgets = pgTable(
+  "project_dashboard_widgets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"milestones" | "chart">().notNull(),
+    chartId: uuid("chart_id").references(() => trackerCharts.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("project_dashboard_widgets_project_idx").on(t.projectId)],
 );

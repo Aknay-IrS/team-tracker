@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { BookOpenIcon, ChevronDownIcon, PackageIcon, PlusIcon, ZapIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/page-header";
@@ -8,7 +9,9 @@ import { StatusBadge } from "@/components/tasks/badges";
 import { PointsChip, TaskTypeIcon } from "@/components/tasks/type-icon";
 import { TaskDialog, type ProjectOption } from "@/components/tasks/task-dialog";
 import { useOpenTask } from "@/components/task-panel/use-open-task";
-import type { Member } from "@/lib/data";
+import type { Member, TaskView } from "@/lib/data";
+import { RendererTabs, type ChartsProps } from "@/components/charts/renderer-tabs";
+import { TrackerCharts } from "@/components/charts/tracker-charts";
 import type { EpicView, EpicsData, Progress } from "@/lib/work-items";
 import { cn } from "@/lib/utils";
 import { ProgressBar, plural, pts } from "./shared";
@@ -28,7 +31,14 @@ export function EpicsView({
   projects,
   members,
   kind = "epic",
+  charts,
+  chartItems = [],
+  today = "",
 }: {
+  /** User stories only: the Charts view (Tuleap: the report's Charts renderer) and the stories it counts. */
+  charts?: ChartsProps;
+  chartItems?: TaskView[];
+  today?: string;
   data: EpicsData;
   projectId: string;
   projects: ProjectOption[];
@@ -39,6 +49,8 @@ export function EpicsView({
   const [filter, setFilter] = useState<Filter>("open");
   const openCount = data.epics.filter((e) => e.status !== "done").length;
   const shown = data.epics.filter((e) => (filter === "all" ? true : filter === "done" ? e.status === "done" : e.status !== "done"));
+  const params = useSearchParams();
+  const [view, setView] = useState<"list" | "charts">(params.get("view") === "charts" && charts ? "charts" : "list");
 
   const newEpic = (
     <TaskDialog projects={projects} members={members} defaultProjectId={projectId} defaultWorkType={kind}>
@@ -101,7 +113,17 @@ export function EpicsView({
           {kind === "epic" && newEpic}
         </div>
       </div>
-      {shown.length ? (
+      {charts && <RendererTabs value={view} onChange={setView} list="All stories" charts="Story charts" />}
+      {view === "charts" && charts ? (
+        <TrackerCharts
+          {...charts}
+          projectId={projectId}
+          tracker="stories"
+          items={chartItems.filter((t) => (filter === "all" ? true : filter === "done" ? t.status === "done" : t.status !== "done"))}
+          criteria={{ show: filter }}
+          today={today}
+        />
+      ) : shown.length ? (
         <div className="space-y-3">
           {shown.map((e) => (
             <EpicCard key={e.id} epic={e} kind={kind} projectId={projectId} projects={projects} members={members} />
@@ -182,7 +204,7 @@ function EpicCard({
               >
                 {e.title}
               </button>
-              <StatusBadge status={e.status} />
+              <StatusBadge status={e.status} label={e.statusName} />
             </div>
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               {e.releaseName ? (
@@ -240,7 +262,7 @@ function EpicCard({
                 >
                   {c.title}
                 </button>
-                <StatusBadge status={c.status} className="hidden md:inline-flex" />
+                <StatusBadge status={c.status} label={c.statusName} className="hidden md:inline-flex" />
                 <span className="flex w-7 shrink-0 justify-end">
                   <PointsChip points={c.points} />
                 </span>
@@ -274,7 +296,7 @@ function EpicCard({
                       >
                         {g.title}
                       </button>
-                      <StatusBadge status={g.status} className="hidden md:inline-flex" />
+                      <StatusBadge status={g.status} label={g.statusName} className="hidden md:inline-flex" />
                     </li>
                   ))}
                 </ul>

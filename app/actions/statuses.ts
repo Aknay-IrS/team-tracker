@@ -20,6 +20,8 @@ export type ManagedStatus = {
   position: number;
   /** One-off tasks currently in this column. */
   taskCount: number;
+  /** Shown as a column on sprint and release taskboards. */
+  onTaskboard: boolean;
 };
 
 /** Encryption context for `project_statuses.name` (same as app/actions/board.ts). */
@@ -95,6 +97,7 @@ export async function listStatuses(
       category: s.category,
       position: s.position,
       taskCount: counts.get(s.id) ?? 0,
+      onTaskboard: s.onTaskboard,
     })),
   };
 }
@@ -192,6 +195,23 @@ export async function setStatusCategory(statusId: string, category: TaskStatus):
       })
       .where(inArray(schema.tasks.id, members.map((t) => t.id)));
   }
+  changed();
+  return { ok: true, id: statusId };
+}
+
+/** Shows or hides a status as a column on the project's sprint and release taskboards. One must stay shown. */
+export async function setStatusOnTaskboard(statusId: string, on: boolean): Promise<ActionResult> {
+  if (typeof on !== "boolean") return fail("Invalid choice.");
+  const m = await manageable(statusId);
+  if ("error" in m) return fail(m.error!);
+  const { row, user } = m;
+  if (row.onTaskboard === on) return { ok: true };
+  if (!on) {
+    const shown = (await rows(row.projectId)).filter((x) => x.onTaskboard && x.id !== statusId);
+    if (!shown.length) return fail("Keep at least one status on the taskboard.");
+  }
+  await db.update(schema.projectStatuses).set({ onTaskboard: on }).where(eq(schema.projectStatuses.id, statusId));
+  await audit(user.id, on ? "project.statuses.taskboard_show" : "project.statuses.taskboard_hide", { type: "project", id: row.projectId });
   changed();
   return { ok: true, id: statusId };
 }

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { PersonAvatar } from "@/components/projects/project-bits";
 import { COLUMN_ACCENT } from "@/components/projects/project-board";
 import { TaskKey } from "@/components/tasks/badges";
@@ -54,6 +55,8 @@ export function Taskboard({
   const router = useRouter();
   const { open } = useOpenTask();
   const [statuses, setStatuses] = useState<BoardStatus[]>([]);
+  // The project's own statuses arrive after the first paint; until then, a placeholder instead of the standard four.
+  const [loaded, setLoaded] = useState(false);
   const [wip, setWip] = useState<Record<string, number>>({});
   const [hideDone, setHideDone] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -74,7 +77,10 @@ export function Taskboard({
           setWip(r.wip);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -83,7 +89,8 @@ export function Taskboard({
   const columns: Column[] = useMemo(
     () =>
       statuses.length
-        ? statuses.map((s) => ({ id: s.id, name: s.name, category: s.category, custom: true }))
+        ? // Only the statuses switched on for the taskboard (project Administration → Statuses).
+          statuses.filter((s) => s.onTaskboard).map((s) => ({ id: s.id, name: s.name, category: s.category, custom: true }))
         : STATUSES.map((s) => ({ id: s, name: STATUS_LABEL[s], category: s, custom: false })),
     [statuses],
   );
@@ -157,13 +164,31 @@ export function Taskboard({
     );
   }
 
+  if (!loaded) {
+    return (
+      <div className="space-y-2" aria-busy="true" data-testid="taskboard-loading">
+        <Skeleton className="h-9 rounded-lg" />
+        {lanes.slice(0, 4).map((l) => (
+          <Skeleton key={l.root.id} className="h-20 rounded-lg" />
+        ))}
+      </div>
+    );
+  }
+
+  // Cards in statuses hidden from the taskboard: say so, so nothing silently disappears.
+  const hiddenNames = statuses.filter((s) => !s.onTaskboard && counts[s.id]).map((s) => `${s.name} (${counts[s.id]})`);
   const grid = { gridTemplateColumns: `minmax(14rem, 18rem) repeat(${columns.length}, minmax(11rem, 1fr))` };
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          One row per item. Drag cards across columns; the workflow rules still apply.
-        </p>
+        <div className="space-y-0.5">
+          <p className="text-sm text-muted-foreground">One row per item. Drag cards across columns; the workflow rules still apply.</p>
+          {hiddenNames.length > 0 && (
+            <p className="text-xs text-muted-foreground" data-testid="taskboard-hidden">
+              Not shown here: {hiddenNames.join(", ")}. An admin chooses the taskboard&apos;s statuses in the project&apos;s Administration.
+            </p>
+          )}
+        </div>
         <div className="flex items-center gap-2">
           <Switch id="tb-hide-done" checked={hideDone} onCheckedChange={setHideDone} />
           <Label htmlFor="tb-hide-done" className="text-sm font-normal">

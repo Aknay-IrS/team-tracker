@@ -375,6 +375,7 @@ export function TaskList({
                       {t.cadence === "once" ? (
                         <StatusMenu
                           status={t.status}
+                          label={t.statusName}
                           onChange={(s) => run({ type: "status", ids: [t.id], status: s }, () => setTaskStatus(t.id, s))}
                         />
                       ) : (
@@ -527,21 +528,22 @@ function PriorityCell({ priority }: { priority: TaskView["priority"] }) {
   );
 }
 
-function StatusMenu({ status, onChange }: { status: TaskStatus; onChange: (s: TaskStatus) => void }) {
+/** `label`: the project's own status name (like QA). The menu still offers the four basic statuses; the task panel offers the project's own. */
+function StatusMenu({ status, label, onChange }: { status: TaskStatus; label?: string | null; onChange: (s: TaskStatus) => void }) {
   const s = STATUS_STYLE[status];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Status: ${STATUS_LABEL[status]}. Change status`}
+          aria-label={`Status: ${label || STATUS_LABEL[status]}. Change status`}
           className={cn(
             LOZENGE,
             "group/status gap-0.5 pr-1 transition outline-none hover:brightness-95 focus-visible:ring-3 focus-visible:ring-ring/50 data-[state=open]:ring-2 data-[state=open]:ring-ring/40 dark:hover:brightness-110",
             s.cls,
           )}
         >
-          {STATUS_LABEL[status]}
+          {label || STATUS_LABEL[status]}
           <ChevronDownIcon className="size-3 opacity-50 transition-opacity group-hover/status:opacity-90" aria-hidden />
         </button>
       </DropdownMenuTrigger>

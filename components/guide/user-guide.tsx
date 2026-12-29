@@ -95,7 +95,7 @@ export function UserGuide({ isAdmin, screens, guides, flows }: { isAdmin: boolea
           </div>
 
           <TabsContent className={PANEL} value="start">
-            <StartHere isAdmin={isAdmin} guides={useGuides} canInstall={installGuides.length > 0} />
+            <StartHere isAdmin={isAdmin} guides={useGuides} installTitles={installGuides.map((g) => g.title)} />
           </TabsContent>
           <TabsContent className={PANEL} value="roles">
             <Roles />
@@ -195,7 +195,9 @@ function PathRow({ n, guide, who }: { n: number; guide: Guide; who: string }) {
   );
 }
 
-function StartHere({ isAdmin, guides, canInstall }: { isAdmin: boolean; guides: Guide[]; canInstall: boolean }) {
+function StartHere({ isAdmin, guides, installTitles }: { isAdmin: boolean; guides: Guide[]; installTitles: string[] }) {
+  // Install guides reach only admins (filtered on the server); their titles make this card's text.
+  const canInstall = installTitles.length > 0;
   const pick = (id: string) => guides.find((g) => g.id === id)!;
   const path: { guide: Guide; who: string }[] = [
     { guide: pick("getting-started"), who: "everyone" },
@@ -290,7 +292,7 @@ function StartHere({ isAdmin, guides, canInstall }: { isAdmin: boolean; guides: 
             { tab: "flows", title: "Workflows", text: "How work moves, drawn step by step." },
             { tab: "terms", title: "What is…", text: `${TERMS.length} words the app uses, explained simply.` },
             canInstall
-              ? ({ tab: "install", title: "Install & deploy", text: "On your own servers, your own cloud, or a demo site." } as const)
+              ? ({ tab: "install", title: "Install & deploy", text: `${installTitles.join(", ")}.` } as const)
               : ({ tab: "screens", title: "Every screen", text: "What each page does and what everything on it means." } as const),
           ] satisfies { tab: (typeof TABS)[number]; title: string; text: string }[]
         ).map((m) => (

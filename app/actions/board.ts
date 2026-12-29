@@ -16,7 +16,7 @@ import type { ActionResult } from "./work";
 
 export type LabelOption = { id: string; name: string; color: string };
 
-export type BoardStatus = { id: string; name: string; category: TaskStatus; position: number };
+export type BoardStatus = { id: string; name: string; category: TaskStatus; position: number; onTaskboard: boolean };
 
 export type TaskMeta = {
   /** Checklist progress, null when the task has no checklist. */
@@ -85,7 +85,27 @@ async function loadStatuses(projectId: string): Promise<BoardStatus[]> {
     name: safeDecrypt(s.name, bctx.statusName(s.id), "Status"),
     category: s.category,
     position: s.position,
+    onTaskboard: s.onTaskboard,
   }));
+}
+
+/**
+ * A task's project statuses, for its Status menu: the project's own statuses (like QA or Won't fix)
+ * and the one the task is in. Empty when the project uses the four standard statuses.
+ */
+export async function getTaskStatuses(
+  taskId: string,
+): Promise<{ ok: true; statuses: BoardStatus[]; current: string | null } | { ok: false; error: string }> {
+  const user = await requireUser();
+  if (!UUID.safeParse(taskId).success) return fail("Invalid task.");
+  if (!(await canAccessTask(user, taskId))) return fail("Task not found.");
+  const [task] = await db
+    .select({ projectId: schema.tasks.projectId, status: schema.tasks.status, customStatusId: schema.tasks.customStatusId })
+    .from(schema.tasks)
+    .where(eq(schema.tasks.id, taskId));
+  if (!task?.projectId) return { ok: true, statuses: [], current: null };
+  const statuses = await loadStatuses(task.projectId);
+  return { ok: true, statuses, current: statuses.length ? columnOf(task, statuses) : null };
 }
 
 /** Checklist progress + open dependency counts for tasks the caller already verified access to. */

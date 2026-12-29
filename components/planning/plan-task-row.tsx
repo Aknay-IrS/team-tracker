@@ -101,7 +101,7 @@ export function PlanTaskRow({
       >
         {task.title}
       </button>
-      <StatusBadge status={task.status} className="hidden sm:inline-flex" />
+      <StatusBadge status={task.status} label={task.statusName} className="hidden sm:inline-flex" />
       {isEstimatedInPoints(task) ? (
         <PointsChip points={pointsOf(task)} />
       ) : (

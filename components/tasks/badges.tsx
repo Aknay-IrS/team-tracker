@@ -54,9 +54,10 @@ export const STATUS_STYLE: Record<TaskStatus, { dot: string; cls: string }> = {
   },
 };
 
-export function StatusBadge({ status, className }: { status: TaskStatus; className?: string }) {
+/** `label`: the project's own name for the status (like QA); the colour still follows the basic status. */
+export function StatusBadge({ status, label, className }: { status: TaskStatus; label?: string | null; className?: string }) {
   const s = STATUS_STYLE[status];
-  return <span className={cn(LOZENGE, s.cls, className)}>{STATUS_LABEL[status]}</span>;
+  return <span className={cn(LOZENGE, s.cls, className)}>{label || STATUS_LABEL[status]}</span>;
 }
 
 export function CadenceBadge({ cadence, className }: { cadence: Cadence; className?: string }) {

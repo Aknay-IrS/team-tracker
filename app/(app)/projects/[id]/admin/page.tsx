@@ -47,8 +47,8 @@ async function ProjectAdmin({ params }: { params: PageProps<"/projects/[id]/admi
       ),
     },
     {
-      title: "Columns",
-      body: "The board columns work moves through, and the status each one counts as.",
+      title: "Statuses and taskboard",
+      body: "Your own statuses (like QA or In review), what each counts as, their order, and which show as columns on the sprint and release taskboard.",
       icon: <Columns3Icon />,
       control: (
         <StatusesDialog projectId={project.id}>

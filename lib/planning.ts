@@ -37,6 +37,8 @@ export type PlanTask = {
   points: number | null;
   estimateMinutes: number | null;
   status: TaskStatus;
+  /** The project's own status name (like QA), when it has its own statuses. */
+  statusName?: string | null;
   priority: Priority;
   assigneeName: string | null;
   cycleId: string | null;
@@ -205,6 +207,7 @@ export function toPlanTask(t: TaskView): PlanTask {
     points: t.points,
     estimateMinutes: t.estimateMinutes,
     status: t.status,
+    statusName: t.statusName,
     priority: t.priority,
     assigneeName: t.assigneeName,
     cycleId: t.cycleId,

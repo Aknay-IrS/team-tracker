@@ -1,23 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CheckIcon, ChevronsUpDownIcon, FolderKanbanIcon, IterationCwIcon, PackageIcon, SettingsIcon } from "lucide-react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { usePathname, useSearchParams } from "next/navigation";
+import { IterationCwIcon, PackageIcon, SettingsIcon } from "lucide-react";
 import {
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSkeleton,
@@ -44,36 +35,25 @@ export type AgileProject = {
 const LAST = "tt:project";
 
 /**
- * The sidebar's project menu: one project at a time, with a switcher. The project you are in
- * (or the last one you opened) shows its sections, current releases and sprints.
- * Admins get a gear for the project's Administration.
+ * The sidebar's project menu: one project at a time. The project you are in (or the last one
+ * you opened) shows its sections, current releases and sprints. Admins get a labelled Admin
+ * button for the project's Administration. Switching projects is in the header ("Switch to…"),
+ * shown while you are inside a project, as in Tuleap.
  */
 export function AgileNav({ projects, isAdmin }: { projects: AgileProject[]; isAdmin: boolean }) {
   const hydrated = useHydrated();
   const path = usePathname();
   const params = useSearchParams();
-  const router = useRouter();
   // Before hydration nothing is active or open, matching the server's shell.
   const pathname = hydrated ? path : "";
   const tab = hydrated ? params.get("tab") : null;
-  const [picked, setPicked] = useState<string | null>(null);
   const inUrl = projects.find((p) => pathname === `/projects/${p.id}` || pathname.startsWith(`/projects/${p.id}/`));
-  const stored = hydrated ? (picked ?? readLast()) : null;
+  const stored = hydrated ? readLast() : null;
   const current = inUrl ?? projects.find((p) => p.id === stored) ?? projects[0];
 
   useEffect(() => {
     if (inUrl) writeLast(inUrl.id);
   }, [inUrl]);
-
-  function switchTo(p: AgileProject) {
-    setPicked(p.id);
-    writeLast(p.id);
-    const first = p.sections[0];
-    router.push(first ? `/projects/${p.id}?tab=${first.key}` : `/projects/${p.id}`);
-  }
-
-  const mine = projects.filter((p) => p.mine);
-  const others = projects.filter((p) => !p.mine);
 
   return (
     <SidebarGroup>
@@ -86,35 +66,7 @@ export function AgileNav({ projects, isAdmin }: { projects: AgileProject[]; isAd
           ) : !current ? (
             <li className="px-2 py-1 text-xs text-sidebar-foreground/60">You aren&apos;t on any project yet.</li>
           ) : (
-            <ProjectItem
-              project={current}
-              pathname={pathname}
-              tab={tab}
-              isAdmin={isAdmin}
-              switcher={
-                <DropdownMenuContent align="start" className="max-h-96 w-64 overflow-y-auto">
-                  <DropdownMenuLabel className="text-xs text-muted-foreground">Switch project</DropdownMenuLabel>
-                  {mine.map((p) => (
-                    <SwitchItem key={p.id} p={p} current={p.id === current.id} onSelect={() => switchTo(p)} />
-                  ))}
-                  {others.length > 0 && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuLabel className="text-xs text-muted-foreground">Other projects</DropdownMenuLabel>
-                      {others.map((p) => (
-                        <SwitchItem key={p.id} p={p} current={p.id === current.id} onSelect={() => switchTo(p)} />
-                      ))}
-                    </>
-                  )}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <Link href="/projects">
-                      <FolderKanbanIcon /> All projects
-                    </Link>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              }
-            />
+            <ProjectItem project={current} pathname={pathname} tab={tab} isAdmin={isAdmin} />
           )}
         </SidebarMenu>
       </SidebarGroupContent>
@@ -122,17 +74,7 @@ export function AgileNav({ projects, isAdmin }: { projects: AgileProject[]; isAd
   );
 }
 
-function SwitchItem({ p, current, onSelect }: { p: AgileProject; current: boolean; onSelect: () => void }) {
-  return (
-    <DropdownMenuItem onSelect={onSelect} aria-current={current || undefined}>
-      <ProjectMark color={p.color} className="size-2.5" />
-      <span className="min-w-0 flex-1 truncate">{p.name}</span>
-      {current && <CheckIcon className="size-3.5 text-muted-foreground" />}
-    </DropdownMenuItem>
-  );
-}
-
-function readLast() {
+export function readLast() {
   try {
     return localStorage.getItem(LAST);
   } catch {
@@ -140,7 +82,7 @@ function readLast() {
   }
 }
 
-function writeLast(id: string) {
+export function writeLast(id: string) {
   try {
     localStorage.setItem(LAST, id);
   } catch {}
@@ -151,33 +93,38 @@ function ProjectItem({
   pathname,
   tab,
   isAdmin,
-  switcher,
 }: {
   project: AgileProject;
   pathname: string;
   tab: string | null;
   isAdmin: boolean;
-  switcher: React.ReactNode;
 }) {
   const base = `/projects/${p.id}`;
   return (
     <SidebarMenuItem>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <SidebarMenuButton tooltip={`${p.name}: switch project`} className={cn(isAdmin && "pr-14")} aria-label={`Project: ${p.name}. Switch project`}>
-            <ProjectMark color={p.color} className="size-3" />
-            <span className="truncate font-medium">{p.name}</span>
-            <ChevronsUpDownIcon className="ml-auto size-3.5 text-sidebar-foreground/60" />
-          </SidebarMenuButton>
-        </DropdownMenuTrigger>
-        {switcher}
-      </DropdownMenu>
+      <SidebarMenuButton asChild tooltip={p.name} className={cn(isAdmin && "pr-[4.5rem]")}>
+        <Link href={base} aria-label={`Project: ${p.name}`}>
+          <ProjectMark color={p.color} className="size-3" />
+          <span className="truncate font-medium">{p.name}</span>
+        </Link>
+      </SidebarMenuButton>
       {isAdmin && (
-        <SidebarMenuAction asChild className="right-7" title="Project administration">
-          <Link href={`${base}/admin`} aria-label={`${p.name}: administration`}>
-            <SettingsIcon />
-          </Link>
-        </SidebarMenuAction>
+        // Tuleap puts the project's administration beside its name; spelled out so it reads as a button.
+        <Link
+          href={`${base}/admin`}
+          title="Project administration: columns, workflow, members, menu sections"
+          aria-label={`${p.name}: project administration`}
+          data-testid="project-admin-link"
+          className={cn(
+            "absolute top-1.5 right-1 flex h-5 items-center gap-1 rounded-md border border-sidebar-border bg-sidebar px-1.5 text-[11px] font-medium text-sidebar-foreground/80",
+            "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none",
+            "group-data-[collapsible=icon]:hidden",
+            pathname.startsWith(`${base}/admin`) && "bg-sidebar-accent text-sidebar-accent-foreground",
+          )}
+        >
+          <SettingsIcon className="size-3" />
+          Admin
+        </Link>
       )}
         <SidebarMenuSub>
           {p.sections.map((s) => (

@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { and, inArray, ne } from "drizzle-orm";
 import { currentPeriods } from "./periods";
 import { db, schema } from "./db";
@@ -13,7 +14,10 @@ import type { AgileProject } from "@/components/app/agile-nav";
 const MAX = 100;
 
 /** Sidebar "Agile" group: projects this person is on, their visible sections, current sprints and releases. */
-export async function loadAgileNav(user: CurrentUser): Promise<{ projects: AgileProject[]; more: number }> {
+/** Per request, so the sidebar and the header's "Switch to…" share one load. */
+export const loadAgileNav = cache(loadAgileNavUncached);
+
+async function loadAgileNavUncached(user: CurrentUser): Promise<{ projects: AgileProject[]; more: number }> {
   const all = (await listProjects(user)).filter((p) => p.status !== "archived");
   // Projects you are on first; admins can switch to any project.
   const mine = all.filter((p) => p.memberIds.includes(user.id));

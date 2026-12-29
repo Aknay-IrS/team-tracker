@@ -23,6 +23,8 @@ import { bugReleases, buildStories, releaseNames } from "@/lib/work-items";
 import { requireUser } from "@/lib/auth";
 import { getProject, listMembers, listProjects, listTasks } from "@/lib/data";
 import { loadBacklog } from "@/lib/planning";
+import { loadReleases } from "@/lib/releases";
+import { loadChartContext, loadCharts, loadDashboardWidgets } from "@/lib/charts";
 import { currentPeriods } from "@/lib/periods";
 import { cn } from "@/lib/utils";
 
@@ -72,7 +74,24 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
     color: p.color,
     memberIds: p.memberIds,
   }));
-  const plan = has("dashboard") ? await loadBacklog(user, id, { kind: "top" }) : null;
+  const isAdmin = user.role === "admin";
+  const wantCharts = has("dashboard") || has("bugs") || has("stories");
+  const [plan, releaseData, charts, ctx, widgets] = await Promise.all([
+    has("dashboard") ? loadBacklog(user, id, { kind: "top" }) : null,
+    has("dashboard") ? loadReleases(user, id) : null,
+    wantCharts ? loadCharts(user, id) : [],
+    wantCharts ? loadChartContext(id, tasks) : null,
+    has("dashboard") ? loadDashboardWidgets(user, id) : [],
+  ]);
+  const chartProps = ctx
+    ? {
+        ctx,
+        charts,
+        isAdmin,
+        onDashboard: widgets.flatMap((w) => (w.kind === "chart" ? [w.chart.id] : [])),
+        tz: user.timezone,
+      }
+    : undefined;
 
   const oneOff = tasks.filter((t) => t.cadence === "once");
   const deadline = deadlineLabel(project.targetDate, today, project.status);
@@ -80,7 +99,6 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
   const bugs = oneOff.filter((t) => t.type === "bug");
   const openStories = stories.epics.filter((e) => e.status !== "done").length;
   const openBugs = bugs.filter((b) => b.status !== "done").length;
-  const isAdmin = user.role === "admin";
 
   return (
     <div className="space-y-6">
@@ -182,7 +200,20 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
           </div>
           {has("dashboard") && (
             <TabsContent value="dashboard">
-              <ProjectDashboard projectId={project.id} tasks={tasks} plan={plan} today={today} />
+              {plan && releaseData && ctx && (
+                <ProjectDashboard
+                  projectId={project.id}
+                  tasks={tasks}
+                  plan={plan}
+                  releases={releaseData}
+                  widgets={widgets}
+                  charts={charts}
+                  ctx={ctx}
+                  isAdmin={isAdmin}
+                  tz={user.timezone}
+                  today={today}
+                />
+              )}
             </TabsContent>
           )}
           {has("backlog") && (
@@ -192,7 +223,16 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
           )}
           {has("stories") && (
             <TabsContent value="stories">
-              <EpicsView kind="story" data={stories} projectId={project.id} projects={choices} members={members} />
+              <EpicsView
+                kind="story"
+                data={stories}
+                projectId={project.id}
+                projects={choices}
+                members={members}
+                charts={chartProps}
+                chartItems={oneOff.filter((t) => t.type === "story")}
+                today={today}
+              />
             </TabsContent>
           )}
           {has("releases") && (
@@ -210,6 +250,7 @@ async function ProjectDetail({ params }: { params: PageProps<"/projects/[id]">["
                 projects={choices}
                 members={members}
                 today={today}
+                charts={chartProps}
               />
             </TabsContent>
           )}

@@ -182,22 +182,26 @@ const PAGES: HelpEntry[] = [
         {
           title: "The project menu",
           points: [
-            "The sidebar shows one project at a time. Click its name to switch to another project, or open All projects.",
+            "The sidebar shows one project at a time; click its name to open it. Inside a project, Switch to… at the top right moves you to another project or to All projects.",
             "Under it: Dashboard, Backlog (with the current release and sprint beneath it), User Stories, Bugs and Releases.",
-            "Admins see a gear beside the project name. It opens the project's Administration: details, columns, fields and workflow, menu sections, members, goals and export.",
+            "Admins see an Admin button beside the project name. It opens the project's Administration: details, columns, fields and workflow, menu sections, members, goals and export.",
           ],
         },
         {
           title: "Dashboard",
           points: [
-            "The project opens on its Dashboard: progress, open stories, open bugs, blocked and overdue work.",
-            "Charts show the running sprint's burndown, each open release's progress and forecast, work by status, and bugs opened and closed over the last 8 weeks.",
+            "The project opens on its Dashboard: progress, open stories, open bugs, blocked and overdue work, then the dashboard's widgets.",
+            "Project milestones: Roadmap (items in the backlog, upcoming releases), What's hot (releases in progress with the working days to go, the effort left, their open sprints with Overview and Taskboard links, and the burnup), Recently closed releases with their initial effort, and how many releases are in the past.",
+            "Chart widgets are project charts from Bugs or User Stories. On the dashboard each uses the filters it was saved with.",
+            "Only admins add, move or remove widgets (Add widget, the arrows and ×). Anyone can fold a widget away; that is remembered in your browser.",
           ],
         },
         {
-          title: "Columns",
+          title: "Statuses and taskboard",
           body: [
-            "An admin can open Administration → Columns to rename, add, reorder or remove board columns, like Review or QA. Each column counts as one of the four statuses (To do, In progress, Blocked, Done), so progress and reports keep working.",
+            "An admin can open Administration → Statuses and taskboard to add the project's own statuses, like QA or In review, and rename, reorder or remove them. Each counts as one of the four base statuses (To do, In progress, Blocked, Done), so progress and reports keep working.",
+            "The eye beside each status chooses whether it is a column on the sprint and release taskboard. Items in a hidden status still count; the taskboard notes how many there are.",
+            "Pick a task's status in its panel: the project's own statuses are listed there.",
           ],
         },
         {
@@ -283,6 +287,17 @@ const PAGES: HelpEntry[] = [
             "User Stories lists the project's stories, each with how much of the work beneath it is done.",
             "Show items lists a story's tasks and bugs, with each task's sub-tasks under it. + Sub-task, + Bug and + Task create one already under that story.",
             "New story creates a story. A sub-task always needs a parent: a story, task or bug.",
+            "Story charts shows charts of the stories the Open / Done / All filter selects.",
+          ],
+        },
+        {
+          title: "Charts",
+          points: [
+            "Bugs and User Stories each have a Charts view beside the list (Bug charts, Story charts). Charts count the items the filters above select.",
+            "Add a chart offers Pie (how items split across one list field), Bar (items per value, optionally split by a second field), Gantt (each item from a start date to an end date, by week, month or year) and Burndown (work left in a sprint or release).",
+            "List fields are status, status category, priority, assignee, release, sprint and the project's own choice and checkbox fields. Gantt dates are created on, due date, finished on and the project's own date fields.",
+            "Everyone can keep charts for themselves. Admins can make charts for everyone on the project and add them to the project Dashboard.",
+            "A chart's menu shows its numbers as a table, edits or deletes it, and (admins, project charts) adds it to the project Dashboard.",
           ],
         },
         {
@@ -290,6 +305,7 @@ const PAGES: HelpEntry[] = [
           points: [
             "Bugs lists every bug in the project: open, high or urgent, fixed in the last 30 days and fixed in total.",
             "Filter by open or fixed, and by release, to see what's left before you ship. Report a bug creates one.",
+            "Bug charts shows charts of the bugs those filters select.",
           ],
         },
       ],

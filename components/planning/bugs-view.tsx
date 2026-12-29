@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { BugIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,6 +10,8 @@ import { TaskDialog, type ProjectOption } from "@/components/tasks/task-dialog";
 import { TaskList } from "@/components/tasks/task-list";
 import type { Member, TaskView } from "@/lib/data";
 import type { ReleaseName } from "@/lib/work-items";
+import { RendererTabs, type ChartsProps } from "@/components/charts/renderer-tabs";
+import { TrackerCharts } from "@/components/charts/tracker-charts";
 import { cn } from "@/lib/utils";
 
 type Show = "open" | "fixed" | "all";
@@ -23,7 +26,10 @@ export function BugsView({
   projects,
   members,
   today,
+  charts,
 }: {
+  /** The Charts view's data (Tuleap: the report's Charts renderer). */
+  charts?: ChartsProps;
   bugs: TaskView[];
   releases: ReleaseName[];
   /** Bug id → release id it ships in (own or inherited). */
@@ -35,6 +41,8 @@ export function BugsView({
 }) {
   const [show, setShow] = useState<Show>("open");
   const [release, setRelease] = useState<string>(ANY);
+  const params = useSearchParams();
+  const [view, setView] = useState<"list" | "charts">(params.get("view") === "charts" && charts ? "charts" : "list");
 
   const report = (
     <TaskDialog projects={projects} members={members} defaultProjectId={projectId} defaultWorkType="bug">
@@ -122,14 +130,26 @@ export function BugsView({
         </div>
         {report}
       </div>
-      <TaskList
-        tasks={shown}
-        projects={projects}
-        members={members}
-        showProject={false}
-        today={today}
-        emptyMessage={show === "open" ? "No open bugs here." : "No bugs match."}
-      />
+      {charts && <RendererTabs value={view} onChange={setView} list="All bugs" charts="Bug charts" />}
+      {view === "charts" && charts ? (
+        <TrackerCharts
+          {...charts}
+          projectId={projectId}
+          tracker="bugs"
+          items={shown}
+          criteria={{ show: show === "fixed" ? "done" : show, release: release === ANY ? null : release === NONE ? "__none" : release }}
+          today={today}
+        />
+      ) : (
+        <TaskList
+          tasks={shown}
+          projects={projects}
+          members={members}
+          showProject={false}
+          today={today}
+          emptyMessage={show === "open" ? "No open bugs here." : "No bugs match."}
+        />
+      )}
     </div>
   );
 }

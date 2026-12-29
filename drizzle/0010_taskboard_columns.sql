@@ -1,0 +1,1 @@
+ALTER TABLE "project_statuses" ADD COLUMN "on_taskboard" boolean DEFAULT true NOT NULL;

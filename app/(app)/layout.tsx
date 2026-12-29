@@ -18,6 +18,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getBrand } from "@/lib/brand";
 import { SidebarGroup, SidebarMenu, SidebarMenuSkeleton } from "@/components/ui/sidebar";
 import { AgileNav } from "@/components/app/agile-nav";
+import { ProjectSwitcher } from "@/components/app/project-switcher";
 import { visibleMenus } from "@/lib/access";
 import { MENU_ITEMS } from "@/lib/nav-items";
 import { loadAgileNav } from "@/lib/agile-nav";
@@ -67,6 +68,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
             </Suspense>
           </span>
           <div className="ml-auto flex items-center gap-1">
+            <Suspense fallback={null}>
+              <ProjectSwitcherSlot />
+            </Suspense>
             <CommandPalette />
             <NotificationBell />
             <HelpPanel />
@@ -118,6 +122,19 @@ async function AgileNavSlot() {
     <Suspense fallback={null}>
       <AgileNav projects={projects} isAdmin={user.role === "admin"} />
     </Suspense>
+  );
+}
+
+/** "Switch to…" in the header; the client part shows it only on a project's pages. */
+async function ProjectSwitcherSlot() {
+  const { user, menus } = await hiddenHrefs();
+  if (!user || !menus.has("agile")) return null;
+  const { projects } = await loadAgileNav(user);
+  if (!projects.length) return null;
+  return (
+    <ProjectSwitcher
+      projects={projects.map((p) => ({ id: p.id, name: p.name, color: p.color, mine: p.mine, firstSection: p.sections[0]?.key ?? null }))}
+    />
   );
 }
 

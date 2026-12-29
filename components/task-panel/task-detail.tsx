@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { LinkIcon, PencilIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { DatePicker } from "@/components/projects/date-picker";
 import { CadenceBadge, PriorityIcon, ProjectPill, STATUS_STYLE } from "@/components/tasks/badges";
 import { TaskDialog } from "@/components/tasks/task-dialog";
 import { saveTask, setTaskStatus, type TaskInput } from "@/app/actions/work";
+import { getTaskStatuses, moveTask, type BoardStatus } from "@/app/actions/board";
 import type { TaskDetailData } from "@/app/actions/task-detail";
 import { PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL } from "@/lib/constants";
 import type { TaskStatus } from "@/lib/db/schema";
@@ -52,6 +53,18 @@ export function TaskDetail({
 }) {
   const { task, project, assignees, canEdit } = detail;
   const [pending, start] = useTransition();
+  // The project's own statuses (QA, Won't fix…), when it has them.
+  const [own, setOwn] = useState<{ statuses: BoardStatus[]; current: string | null } | null>(null);
+  useEffect(() => {
+    if (!task.projectId || task.cadence !== "once") return;
+    let live = true;
+    getTaskStatuses(task.id)
+      .then((r) => live && r.ok && setOwn({ statuses: r.statuses, current: r.current }))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [task.id, task.projectId, task.cadence, task.status]);
   const [title, setTitle] = useState(task.title);
   const [notes, setNotes] = useState(task.notes ?? "");
   const section = { taskId: task.id, taskKey: task.key, canEdit };
@@ -144,7 +157,32 @@ export function TaskDetail({
 
         <dl className="grid grid-cols-[6.5rem_1fr] items-center gap-x-3 gap-y-2.5 text-sm">
           <Field label="Status">
-            {task.cadence === "once" ? (
+            {task.cadence === "once" && own && own.statuses.length > 0 ? (
+              <Select
+                value={own.current ?? undefined}
+                disabled={!canEdit || pending}
+                onValueChange={(v) => {
+                  const s = own.statuses.find((x) => x.id === v);
+                  if (!s) return;
+                  const before = own;
+                  setOwn({ ...own, current: s.id });
+                  run(() => moveTask(task.id, { status: s.category, customStatusId: s.id }), () => setOwn(before));
+                }}
+              >
+                <SelectTrigger size="sm" aria-label="Status" className="w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {own.statuses.map((s) => (
+                    <SelectItem key={s.id} value={s.id} textValue={s.name}>
+                      <span className={cn("size-2 rounded-[3px]", STATUS_STYLE[s.category].dot)} aria-hidden />
+                      {s.name}
+                      {s.name !== STATUS_LABEL[s.category] && <span className="text-xs text-muted-foreground">· {STATUS_LABEL[s.category]}</span>}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : task.cadence === "once" ? (
               <Select
                 value={task.status}
                 disabled={!canEdit || pending}
