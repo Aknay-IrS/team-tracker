@@ -369,13 +369,13 @@ export const GUIDES: Guide[] = [
           "1 vCPU and 1 GB memory at least; 2 vCPU, 2–4 GB and 20 GB disk for up to ~200 people.",
           "A DNS name (e.g. tracker.example.com) and a TLS certificate, or let Caddy get one.",
           "PostgreSQL 13+ if you use your own; otherwise PostgreSQL 17 comes bundled.",
-          "Internet access once to build the image. With no internet, build elsewhere and load the image.",
+          "Internet access once, to download the base images. Nothing is compiled on the server.",
         ],
       },
       {
-        title: "Get the code onto the server",
-        body: "Clone the repository (or copy the release archive) and go into the folder.",
-        code: "git clone <your repository URL> team-tracker\ncd team-tracker",
+        title: "Unpack the install kit",
+        body: "Copy the install kit you received (a .tar.gz file and its .sha256 checksum) to the server, check it, unpack it and go into the folder. It holds the built app, its Dockerfile, docker-compose.yml, .env.example and INSTALL.md.",
+        code: "shasum -a 256 -c team-tracker-*.tar.gz.sha256\ntar -xzf team-tracker-*.tar.gz\ncd team-tracker-*/",
       },
       {
         title: "Create the settings file",
@@ -383,7 +383,7 @@ export const GUIDES: Guide[] = [
         code: "cp .env.example .env\nchmod 600 .env\n# then edit .env:\nAPP_URL=https://tracker.example.com\nPOSTGRES_PASSWORD=$(openssl rand -hex 24)",
       },
       {
-        title: "Build and start",
+        title: "Start it",
         code: "docker compose up -d --build\ndocker compose logs -f app",
         points: [
           "The log shows NEW SECRETS GENERATED, then the migrations, then First-run setup code: XXXX-XXXX-XXXX.",
@@ -469,12 +469,12 @@ export const GUIDES: Guide[] = [
       },
       {
         title: "Upgrade",
-        body: "Get the new release into the same folder (keep .env and your docker-compose.yml changes), then rebuild. The app backs up the database, applies migrations in one transaction, then starts.",
-        code: "git pull\ndocker compose up -d --build\ndocker compose logs -f app",
+        body: "Unpack the new install kit, copy your .env (and any docker-compose.yml changes) into its folder, then start it from there. Keep the same Compose project name so the data is reused. The app backs up the database, applies migrations in one transaction, then starts.",
+        code: "tar -xzf team-tracker-<new version>.tar.gz\ncp team-tracker-<old version>/.env team-tracker-<new version>/\ncd team-tracker-<new version>/\ndocker compose up -d --build\ndocker compose logs -f app",
       },
       {
         title: "If an upgrade fails",
-        body: "A failed migration changes nothing. Go back to the previous release files and run docker compose up -d --build again.",
+        body: "A failed migration changes nothing. Go back to the previous kit's folder and run docker compose up -d --build there.",
       },
       {
         title: "Restore",

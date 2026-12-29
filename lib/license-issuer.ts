@@ -1,5 +1,5 @@
 import "server-only";
-import { createPrivateKey, createPublicKey, randomUUID, sign, type KeyObject } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, randomUUID, sign, type KeyObject } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { FREE_PLAN, LICENSE_PUBLIC_KEY, TOKEN_PREFIX, parseLicence, type LicencePayload } from "./license";
 
@@ -63,12 +63,31 @@ export const issuerEmails = (env: IssuerEnv) =>
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
 
-/** The gate: a signing key is configured AND the user is an admin whose email is listed. */
+/**
+ * The product owner's account: SHA-256 of its email (lower case). Built into the
+ * code so that no setting can make anyone else an issuer.
+ */
+const OWNER_EMAIL_SHA256 = "c0ac67454ed65175d97b2ac51c8c3c447041c5930c41ef46607579bd582ef85a";
+const isOwner = (email: string) => createHash("sha256").update(email.trim().toLowerCase()).digest("hex") === OWNER_EMAIL_SHA256;
+
+/**
+ * False in self-hosted (Docker) builds, fixed when the code is built (next.config.ts),
+ * so no setting on a client's server can turn issuing on.
+ */
+const ISSUING_BUILT_IN = process.env.TT_LICENCE_ISSUING === "on";
+
+/**
+ * The gate, all of: an issuing build; the owner's own admin account (built in) and
+ * listed in LICENSE_ISSUER_EMAILS; and LICENSE_SIGNING_KEY is the owner's real key
+ * (it matches the public key every install checks licences against).
+ */
 export function isLicenceIssuer(user: { role: string; email: string } | null | undefined, env: IssuerEnv = issuerEnv()): boolean {
-  if (!user || user.role !== "admin") return false;
+  if (!ISSUING_BUILT_IN) return false;
+  if (!user || user.role !== "admin" || !isOwner(user.email)) return false;
   const emails = issuerEmails(env);
   if (!emails.length || !emails.includes(user.email.trim().toLowerCase())) return false;
-  return parseSigningKey(env.LICENSE_SIGNING_KEY) !== null;
+  const key = parseSigningKey(env.LICENSE_SIGNING_KEY);
+  return key !== null && keyMatchesEmbedded(key);
 }
 
 /** True when the signing key belongs to the public key embedded in lib/license.ts. */

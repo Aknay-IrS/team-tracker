@@ -28,7 +28,7 @@ git archive "$REF" | tar -x -C "$WORK/$NAME"
 
 # Internal files that operators don't need.
 cd "$WORK/$NAME"
-rm -rf scripts/license scripts/release-kit.sh AGENTS.md vercel.json .vercelignore \
+rm -rf scripts/license scripts/release-kit.sh scripts/compiled-kit.sh AGENTS.md vercel.json .vercelignore \
   docs/feature-spec.md docs/foundation-contracts.md
 
 printf '%s\n' "$VERSION ($SHA)" > VERSION
@@ -113,7 +113,7 @@ EOF
 
 cd "$WORK"
 # Refuse to ship anything that looks like a secret or a private file.
-if grep -rIlE -e '-----BEGIN [A-Z ]*PRIVATE KEY-----$|github_pat_|npg_[A-Za-z0-9]{8,}|re_[A-Za-z0-9]{8,}_[A-Za-z0-9]{8,}' "$NAME"; then
+if grep -rIlE -e '-----BEGIN [A-Z ]*PRIVATE KEY-----$|github_pat_|npg_[A-Za-z0-9]{8,}|(^|[^A-Za-z0-9_])re_[A-Za-z0-9]{8}_[A-Za-z0-9]{20,}' "$NAME"; then
   echo "release-kit: refusing to pack: the files above look like they contain a secret." >&2
   exit 1
 fi

@@ -21,6 +21,9 @@ const nextConfig: NextConfig = {
   // Dockerfile, which sets BUILD_STANDALONE=1). Vercel builds don't set it and
   // keep their usual output.
   ...(process.env.BUILD_STANDALONE === "1" ? { output: "standalone" as const } : {}),
+  // Licence issuing exists only in the owner's own (Vercel) build. Fixed into the
+  // code at build time: self-hosted images can't switch it on with any setting.
+  env: { TT_LICENCE_ISSUING: process.env.BUILD_STANDALONE === "1" ? "off" : "on" },
   // Native / WASM packages stay out of the server bundle.
   serverExternalPackages: ["@node-rs/argon2", "@electric-sql/pglite", "exceljs", "jspdf", "jspdf-autotable"],
   experimental: {
