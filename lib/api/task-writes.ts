@@ -7,7 +7,7 @@ import { getTask, type TaskView } from "@/lib/data";
 // log, notifications and webhooks behave exactly as in the app.
 import { deleteTasks, saveTask, type TaskInput } from "@/app/actions/work";
 import { setTaskSize } from "@/app/actions/planning-fields";
-import { setTaskEstimate, setTaskParent, setTaskPoints, setTaskRemaining, setTaskType } from "@/app/actions/effort";
+import { setTaskEstimate, setTaskParent, setTaskPoints, setTaskRemaining, setTaskType, setTaskTypeAndParent } from "@/app/actions/effort";
 import type { TaskType } from "@/lib/db/schema";
 import { addLabelToTask, listLabels, removeLabelFromTask } from "@/app/actions/labels";
 import { badRequest, fromActionError, notFound } from "./errors";
@@ -109,12 +109,14 @@ async function applyEffort(user: CurrentUser, task: TaskView, b: EffortBody) {
   const check = (res: { ok: boolean; error?: string }) => {
     if (!res.ok) throw fromActionError(res.error ?? "Invalid request.");
   };
-  // Clear a parent first when the type changes, so the new type is checked against the new parent.
-  if (b.parent === null && task.parentId) check(await setTaskParent(task.id, null));
-  if (b.type !== undefined && b.type !== task.type) check(await setTaskType(task.id, b.type));
-  if (b.parent) {
-    const parent = await resolveTask(user, b.parent);
-    if (parent.id !== task.parentId) check(await setTaskParent(task.id, parent.id));
+  if (b.type !== undefined && b.parent !== undefined) {
+    const parentId = b.parent ? (await resolveTask(user, b.parent)).id : null;
+    if (b.type !== task.type || parentId !== task.parentId) check(await setTaskTypeAndParent(task.id, b.type, parentId));
+  } else if (b.type !== undefined) {
+    if (b.type !== task.type) check(await setTaskType(task.id, b.type));
+  } else if (b.parent !== undefined) {
+    const parentId = b.parent ? (await resolveTask(user, b.parent)).id : null;
+    if (parentId !== task.parentId) check(await setTaskParent(task.id, parentId));
   }
   if (b.points !== undefined && b.points !== task.points) check(await setTaskPoints(task.id, b.points));
   if (b.estimate_hours !== undefined) check(await setTaskEstimate(task.id, hoursText(b.estimate_hours)));

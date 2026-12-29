@@ -74,6 +74,8 @@ export const GUIDES: Guide[] = [
         points: [
           "New task in Tasks or on a project board. Schedule picks one-off, daily or weekly.",
           "Set its type (story, task, bug, epic or sub-task), story points and an estimate (6h, 1h 30m, 2d).",
+          "In a project, pick where it goes: its parent (the epic or story it belongs to), a release, and a sprint or the backlog.",
+          "A sub-task always needs a parent: pick the story, task or bug it belongs to.",
           "Tasks without a project are personal and use IDs like T-4.",
         ],
         link: { href: "/tasks", label: "Open Tasks" },

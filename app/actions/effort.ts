@@ -7,7 +7,7 @@ import { db, schema } from "@/lib/db";
 import { requireUser, type CurrentUser } from "@/lib/auth";
 import { canAccessTask, canManageProject, getTask, listTasks } from "@/lib/data";
 import { recordActivity } from "@/lib/activity";
-import { CHILD_TYPES, MAX_ESTIMATE_MINUTES, MAX_POINTS, TASK_TYPE_LABEL, canBeParentOf, isTaskType, parseEstimate } from "@/lib/effort";
+import { CHILD_TYPES, MAX_ESTIMATE_MINUTES, MAX_POINTS, SUBTASK_NEEDS_PARENT, TASK_TYPE_LABEL, canBeParentOf, isTaskType, parseEstimate } from "@/lib/effort";
 import { loggedMinutesByTask, rollUp, type EffortTotals } from "@/lib/effort-data";
 import type { BurndownUnit, TaskType } from "@/lib/db/schema";
 
@@ -117,23 +117,32 @@ export async function getEffortFields(taskId: string): Promise<EffortResult> {
   };
 }
 
+/**
+ * Changes the work type. A sub-task must keep a parent that can hold it. When a sub-task
+ * becomes another type and its parent can't hold that type, it leaves that parent and
+ * stands alone (a story, task or bug may stand alone).
+ */
 export async function setTaskType(taskId: string, type: TaskType): Promise<EffortActionResult> {
   const user = await requireUser();
   if (!isTaskType(type)) return fail("Pick a type.");
   const task = await load(user, taskId);
   if (!task) return fail("Task not found.");
   if (task.type === type) return { ok: true };
+  if (type === "subtask" && !task.parentId) return fail(SUBTASK_NEEDS_PARENT);
+  let detach = false;
   if (task.parentId) {
     const [p] = await db.select({ type: schema.tasks.type }).from(schema.tasks).where(eq(schema.tasks.id, task.parentId));
     if (p && !canBeParentOf(p.type, type)) {
-      return fail(`${cap(aType(type))} can't sit under ${aType(p.type)}. Remove the parent first.`);
+      if (task.type !== "subtask") return fail(`${cap(aType(type))} can't sit under ${aType(p.type)}. Remove the parent first.`);
+      detach = true;
     }
   }
   const kids = await db.select({ type: schema.tasks.type }).from(schema.tasks).where(eq(schema.tasks.parentId, task.id));
   const bad = kids.find((k) => !CHILD_TYPES[type].includes(k.type));
   if (bad) return fail(`This has ${aType(bad.type)} under it, which ${aType(type)} can't hold.`);
-  await touch(task.id, { type });
+  await touch(task.id, detach ? { type, parentId: null } : { type });
   await recordActivity({ taskId: task.id, actorId: user.id, kind: "type", data: { from: task.type, to: type } });
+  if (detach) await recordActivity({ taskId: task.id, actorId: user.id, kind: "parent", data: { from: task.parentId, to: null, toKey: null } });
   changed();
   return { ok: true };
 }
@@ -193,6 +202,7 @@ export async function setTaskParent(taskId: string, parentId: string | null): Pr
   const task = await load(user, taskId);
   if (!task) return fail("Task not found.");
   if (task.parentId === parentId) return { ok: true };
+  if (!parentId && task.type === "subtask") return fail("A sub-task can't stand alone. Move it under another story, task or bug, or change its type first.");
   let toKey: string | null = null;
   if (parentId) {
     if (!task.projectId) return fail("Personal tasks can't have a parent.");
@@ -212,6 +222,39 @@ export async function setTaskParent(taskId: string, parentId: string | null): Pr
   }
   await touch(task.id, { parentId });
   await recordActivity({ taskId: task.id, actorId: user.id, kind: "parent", data: { from: task.parentId, to: parentId, toKey } });
+  changed();
+  return { ok: true };
+}
+
+/** Type and parent together (API), checked against the final state so neither order blocks the other. */
+export async function setTaskTypeAndParent(taskId: string, type: TaskType, parentId: string | null): Promise<EffortActionResult> {
+  const user = await requireUser();
+  if (!isTaskType(type)) return fail("Pick a type.");
+  if (parentId !== null && !Id.safeParse(parentId).success) return fail("Invalid parent.");
+  const task = await load(user, taskId);
+  if (!task) return fail("Task not found.");
+  if (type === "subtask" && !parentId) return fail(SUBTASK_NEEDS_PARENT);
+  let toKey: string | null = null;
+  if (parentId) {
+    if (!task.projectId) return fail("Personal tasks can't have a parent.");
+    if (parentId === task.id) return fail("A task can't be its own parent.");
+    const parent = await getTask(user, parentId);
+    if (!parent || parent.projectId !== task.projectId) return fail("Pick a parent from the same project.");
+    if (!canBeParentOf(parent.type, type)) return fail(`${cap(aType(type))} can't sit under ${aType(parent.type)}.`);
+    const rows = await db
+      .select({ id: schema.tasks.id, parentId: schema.tasks.parentId })
+      .from(schema.tasks)
+      .where(eq(schema.tasks.projectId, task.projectId));
+    if (descendants(task.id, rows).has(parentId)) return fail("That task is already beneath this one.");
+    toKey = `${parent.key} ${parent.title}`.slice(0, 120);
+  }
+  const kids = await db.select({ type: schema.tasks.type }).from(schema.tasks).where(eq(schema.tasks.parentId, task.id));
+  const bad = kids.find((k) => !CHILD_TYPES[type].includes(k.type));
+  if (bad) return fail(`This has ${aType(bad.type)} under it, which ${aType(type)} can't hold.`);
+  if (task.type === type && task.parentId === parentId) return { ok: true };
+  await touch(task.id, { type, parentId });
+  if (task.type !== type) await recordActivity({ taskId: task.id, actorId: user.id, kind: "type", data: { from: task.type, to: type } });
+  if (task.parentId !== parentId) await recordActivity({ taskId: task.id, actorId: user.id, kind: "parent", data: { from: task.parentId, to: parentId, toKey } });
   changed();
   return { ok: true };
 }

@@ -1,7 +1,7 @@
 "use server";
 
 import { allowedForBulk, checkStatusChange } from "@/lib/workflow";
-import { MAX_ESTIMATE_MINUTES, parseEstimate } from "@/lib/effort";
+import { MAX_ESTIMATE_MINUTES, SUBTASK_NEEDS_PARENT, TASK_TYPE_LABEL, canBeParentOf, parseEstimate } from "@/lib/effort";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, ne } from "drizzle-orm";
@@ -10,7 +10,7 @@ import { db, schema } from "@/lib/db";
 import { syncProjectMembers } from "@/lib/access";
 import { requireUser, type CurrentUser } from "@/lib/auth";
 import { decrypt, encrypt, encryptOpt } from "@/lib/crypto";
-import { canAccessProject, canAccessTask, canManageProject, ctx } from "@/lib/data";
+import { canAccessProject, canAccessTask, canManageProject, ctx, getTask } from "@/lib/data";
 import { periodKeyFor } from "@/lib/periods";
 import { audit } from "@/lib/audit";
 import { PROJECT_COLORS } from "@/lib/constants";
@@ -67,6 +67,8 @@ const TaskInput = z.object({
   dueDate: optDate,
   /** New one-off tasks only (edit these in the task panel). */
   workType: z.enum(["epic", "story", "task", "bug", "subtask"]).optional(),
+  /** New one-off project tasks only: the epic, story, task or bug it sits under. Required for a sub-task. */
+  parentId: optId,
   points: z.number().int().min(0).max(100).nullable().optional(),
   /** "6h", "1h 30m", "2d"…; empty = none. */
   estimate: z.string().max(40).optional(),
@@ -157,6 +159,18 @@ export async function saveTask(input: TaskInput): Promise<ActionResult> {
     if (estimateMinutes === null) return fail('Use hours for the estimate, for example "6", "6h", "1h 30m" or "2d".');
     if (estimateMinutes > MAX_ESTIMATE_MINUTES) return fail("That estimate is more than 1,000 hours. Split the work into smaller tasks.");
   }
+  const workType = t.cadence === "once" ? (t.workType ?? "task") : null;
+  let parentId: string | null = null;
+  if (workType && t.parentId) {
+    if (!t.projectId) return fail("Personal tasks can't have a parent.");
+    const parent = await getTask(user, t.parentId);
+    if (!parent || parent.projectId !== t.projectId) return fail("Pick a parent from the same project.");
+    if (!canBeParentOf(parent.type, workType)) {
+      return fail(`${TASK_TYPE_LABEL[workType]} can't sit under ${TASK_TYPE_LABEL[parent.type].toLowerCase()} ${parent.key}.`);
+    }
+    parentId = parent.id;
+  }
+  if (workType === "subtask" && !parentId) return fail(SUBTASK_NEEDS_PARENT);
   const id = randomUUID();
   const assigneeId = t.assigneeId ?? user.id;
   const number = await allocateTaskNumber(values.projectId);
@@ -170,7 +184,7 @@ export async function saveTask(input: TaskInput): Promise<ActionResult> {
     createdById: user.id,
     completedAt: status === "done" ? new Date() : null,
     ...(t.cadence === "once"
-      ? { type: t.workType ?? "task", points: t.points ?? null, estimateMinutes }
+      ? { type: workType ?? "task", parentId, points: t.points ?? null, estimateMinutes }
       : {}),
   });
   await recordActivity({ taskId: id, actorId: user.id, kind: "created", data: {} });

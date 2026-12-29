@@ -4,12 +4,14 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { canAccessProject, getTask } from "@/lib/data";
-import { TASK_TYPE_LABEL, canBeParentOf } from "@/lib/effort";
+import { canAccessProject, getTask, listTasks } from "@/lib/data";
+import { decrypt } from "@/lib/crypto";
+import { planCtx } from "@/lib/planning";
+import { CHILD_TYPES, TASK_TYPE_LABEL, canBeParentOf } from "@/lib/effort";
+import type { TaskType } from "@/lib/db/schema";
 import { planTask } from "./cycles";
 import { setTaskRelease } from "./releases";
-import { setTaskParent } from "./effort";
-import { deleteTasks, saveTask, type ActionResult } from "./work";
+import { deleteTasks, saveTask, type ActionResult, type TaskInput } from "./work";
 
 const id = z.string().uuid();
 const ItemInput = z.object({
@@ -63,6 +65,7 @@ export async function createItem(input: ItemInput): Promise<ActionResult> {
     projectId: p.projectId,
     cadence: "once",
     workType: p.type,
+    parentId: p.parentId ?? undefined,
     points: p.points ?? null,
   });
   if (!created.ok || !created.id) return created.ok ? fail("Couldn't create it.") : created;
@@ -71,7 +74,88 @@ export async function createItem(input: ItemInput): Promise<ActionResult> {
   const steps: Array<() => Promise<ActionResult | { ok: true } | { ok: false; error: string }>> = [];
   if (p.cycleId) steps.push(() => planTask({ taskId: newId, cycleId: p.cycleId! }));
   if (p.releaseId) steps.push(() => setTaskRelease(newId, p.releaseId!));
-  if (p.parentId) steps.push(() => setTaskParent(newId, p.parentId!));
+  for (const step of steps) {
+    const res = await step();
+    if (!res.ok) {
+      await deleteTasks([newId]);
+      return fail(res.error);
+    }
+  }
+  return { ok: true, id: newId };
+}
+
+/* ─── New task dialog: where the new work goes ───────────────────────────── */
+
+export type CreateOptions = {
+  /** Open epics, stories, tasks and bugs it could sit under. */
+  parents: { id: string; key: string; title: string; type: TaskType }[];
+  /** Releases that have not shipped. */
+  releases: { id: string; name: string; status: string }[];
+  /** Planned and running sprints; a sprint inside a release carries that release. */
+  sprints: { id: string; name: string; status: string; releaseId: string | null }[];
+};
+
+const safe = (v: string, c: string) => {
+  try {
+    return decrypt(v, c);
+  } catch {
+    return "";
+  }
+};
+const MAX_PARENTS = 500;
+
+export async function getCreateOptions(projectId: string): Promise<{ ok: true; data: CreateOptions } | { ok: false; error: string }> {
+  const user = await requireUser();
+  if (!id.safeParse(projectId).success || !(await canAccessProject(user, projectId))) return { ok: false, error: "Project not found." };
+  const [tasks, releaseRows, cycleRows] = await Promise.all([
+    listTasks(user, { projectIds: [projectId], includePaused: true }),
+    db.select().from(schema.releases).where(eq(schema.releases.projectId, projectId)),
+    db.select().from(schema.cycles).where(eq(schema.cycles.projectId, projectId)),
+  ]);
+  const parents = tasks
+    .filter((t) => t.cadence === "once" && t.status !== "done" && CHILD_TYPES[t.type].length > 0)
+    .slice(0, MAX_PARENTS)
+    .map((t) => ({ id: t.id, key: t.key, title: t.title, type: t.type }));
+  const releases = releaseRows
+    .filter((r) => r.status !== "released")
+    .sort((a, b) => (a.releaseDate ?? "9999").localeCompare(b.releaseDate ?? "9999"))
+    .map((r) => ({ id: r.id, name: safe(r.name, planCtx.releaseName(r.id)), status: r.status }));
+  const sprints = cycleRows
+    .filter((c) => c.status !== "completed")
+    .sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""))
+    .map((c) => ({ id: c.id, name: safe(c.name, planCtx.cycleName(c.id)), status: c.status, releaseId: c.releaseId ?? null }));
+  return { ok: true, data: { parents, releases, sprints } };
+}
+
+/**
+ * The New task dialog: creates the task with its parent, then puts it in a release and a sprint
+ * (no sprint = the backlog). Checked first; if a later step fails the new task is removed again.
+ */
+export async function createTaskIn(input: TaskInput & { cycleId?: string | null; releaseId?: string | null }): Promise<ActionResult> {
+  const user = await requireUser();
+  const { cycleId, releaseId, ...task } = input;
+  if (cycleId && !id.safeParse(cycleId).success) return fail("Sprint not found.");
+  if (releaseId && !id.safeParse(releaseId).success) return fail("Release not found.");
+  if ((cycleId || releaseId) && (!task.projectId || task.cadence !== "once")) {
+    return fail("Only one-off project tasks go into releases and sprints.");
+  }
+  if (cycleId) {
+    const [c] = await db.select().from(schema.cycles).where(eq(schema.cycles.id, cycleId));
+    if (!c || c.projectId !== task.projectId || !(await canAccessProject(user, c.projectId))) return fail("Sprint not found.");
+    if (c.status === "completed") return fail("That sprint is already completed.");
+    if (releaseId && c.releaseId && c.releaseId !== releaseId) return fail("That sprint belongs to another release. Pick the sprint's release or another sprint.");
+  }
+  if (releaseId) {
+    const [r] = await db.select().from(schema.releases).where(eq(schema.releases.id, releaseId));
+    if (!r || r.projectId !== task.projectId) return fail("Release not found.");
+    if (r.status === "released") return fail("That release has shipped. Reopen it to add to it.");
+  }
+  const created = await saveTask(task);
+  if (!created.ok || !created.id) return created.ok ? fail("Couldn't create it.") : created;
+  const newId = created.id;
+  const steps: Array<() => Promise<{ ok: true } | { ok: false; error: string }>> = [];
+  if (releaseId) steps.push(() => setTaskRelease(newId, releaseId));
+  if (cycleId) steps.push(() => planTask({ taskId: newId, cycleId }));
   for (const step of steps) {
     const res = await step();
     if (!res.ok) {

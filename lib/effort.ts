@@ -28,6 +28,8 @@ export const CHILD_TYPES: Record<TaskType, TaskType[]> = {
   subtask: [],
 };
 export const canBeParentOf = (parent: TaskType, child: TaskType) => CHILD_TYPES[parent].includes(child);
+/** A sub-task always belongs to a story, task or bug. */
+export const SUBTASK_NEEDS_PARENT = "A sub-task needs a parent. Pick the story, task or bug it belongs to.";
 
 /* ─── Story points ────────────────────────────────────────────────────────── */
 

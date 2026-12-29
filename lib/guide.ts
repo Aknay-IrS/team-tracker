@@ -64,7 +64,7 @@ export const TERMS: Term[] = [
   { group: "Work items", term: "Story", text: "Something a user needs, sized in story points. Can hold tasks, bugs and sub-tasks." },
   { group: "Work items", term: "Task", text: "A piece of work. One-off tasks have a status; daily and weekly tasks are routines you check off." },
   { group: "Work items", term: "Bug", text: "Something broken. The Bugs tab lists open and fixed bugs by release." },
-  { group: "Work items", term: "Sub-task", text: "A small step under a story or task." },
+  { group: "Work items", term: "Sub-task", text: "A small step under a story, task or bug. It always has a parent." },
   { group: "Work items", term: "Routine", text: "A daily or weekly task. Daily ones reset at midnight in your time zone; weekly ones on Monday." },
   { group: "Work items", term: "Task ID", text: "The project key and a number, like WEB-12. Personal tasks use T, like T-4." },
   { group: "Work items", term: "Dependency", text: "A task this one is waiting on. Shows a Waiting badge and counts as an impediment." },

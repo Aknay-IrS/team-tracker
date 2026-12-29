@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { CalendarDaysIcon, CalendarIcon, CircleDotIcon, PauseIcon, PlayIcon, RepeatIcon, Trash2Icon, XIcon } from "lucide-react";
@@ -35,9 +35,10 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { COLOR_CLASSES, PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL } from "@/lib/constants";
 import { deleteTasks, saveTask, setTaskPaused } from "@/app/actions/work";
+import { createTaskIn, getCreateOptions, type CreateOptions } from "@/app/actions/items";
 import type { Member, TaskView } from "@/lib/data";
 import type { Cadence, Priority, TaskStatus, TaskType } from "@/lib/db/schema";
-import { POINT_SCALE, TASK_TYPES } from "@/lib/effort";
+import { POINT_SCALE, SUBTASK_NEEDS_PARENT, TASK_TYPES, canBeParentOf } from "@/lib/effort";
 import { TaskTypeIcon } from "./type-icon";
 import { PriorityIcon, STATUS_STYLE } from "./badges";
 
@@ -53,6 +54,9 @@ const PERSONAL = "__personal";
 const DEFAULT_ASSIGNEE = "__me";
 const UNASSIGNED = "__none";
 const NO_POINTS = "__none_pts";
+const NO_PARENT = "__no_parent";
+const NO_RELEASE = "__no_release";
+const BACKLOG = "__backlog";
 
 const toDay = (d: Date) => format(d, "yyyy-MM-dd");
 const fromDay = (s: string) => {
@@ -72,6 +76,9 @@ type FormState = {
   workType: TaskType;
   points: string;
   estimate: string;
+  parentId: string;
+  releaseId: string;
+  cycleId: string;
 };
 
 function initialState(task?: TaskView, defaultProjectId?: string, defaultCadence?: Cadence, defaultWorkType?: TaskType): FormState {
@@ -88,6 +95,9 @@ function initialState(task?: TaskView, defaultProjectId?: string, defaultCadence
       workType: task.type,
       points: task.points === null ? NO_POINTS : String(task.points),
       estimate: "",
+      parentId: NO_PARENT,
+      releaseId: NO_RELEASE,
+      cycleId: BACKLOG,
     };
   }
   return {
@@ -102,6 +112,9 @@ function initialState(task?: TaskView, defaultProjectId?: string, defaultCadence
     workType: defaultWorkType ?? "task",
     points: NO_POINTS,
     estimate: "",
+    parentId: NO_PARENT,
+    releaseId: NO_RELEASE,
+    cycleId: BACKLOG,
   };
 }
 
@@ -133,6 +146,23 @@ export function TaskDialog({
   const [form, setForm] = useState<FormState>(() => initialState(task, defaultProjectId, defaultCadence, defaultWorkType));
   const [pending, startTransition] = useTransition();
   const editing = Boolean(task);
+  const [opts, setOpts] = useState<{ projectId: string; data: CreateOptions } | null>(null);
+  // Parent, release and sprint for a new one-off project task.
+  const planning = !editing && form.cadence === "once" && form.projectId !== PERSONAL;
+  useEffect(() => {
+    if (!open || !planning || opts?.projectId === form.projectId) return;
+    let live = true;
+    getCreateOptions(form.projectId).then((res) => {
+      if (live && res.ok) setOpts({ projectId: form.projectId, data: res.data });
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, planning, form.projectId, opts?.projectId]);
+  const options = planning && opts?.projectId === form.projectId ? opts.data : null;
+  const parentChoices = options ? options.parents.filter((p) => canBeParentOf(p.type, form.workType)) : [];
+  const sprint = options?.sprints.find((c) => c.id === form.cycleId);
+  const sprintRelease = sprint?.releaseId ? options?.releases.find((r) => r.id === sprint.releaseId) : undefined;
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -145,7 +175,10 @@ export function TaskDialog({
   const assignable = project && project.memberIds.length ? members.filter((m) => project.memberIds.includes(m.id)) : members;
 
   function onOpenChange(next: boolean) {
-    if (next) setForm(initialState(task, defaultProjectId, defaultCadence, defaultWorkType));
+    if (next) {
+      setForm(initialState(task, defaultProjectId, defaultCadence, defaultWorkType));
+      setOpts(null); // fresh parents, releases and sprints each time
+    }
     setOpen(next);
   }
 
@@ -158,14 +191,38 @@ export function TaskDialog({
         !p ||
         !p.memberIds.length ||
         p.memberIds.includes(f.assigneeId);
-      return { ...f, projectId: value, assigneeId: keepAssignee ? f.assigneeId : DEFAULT_ASSIGNEE };
+      return {
+        ...f,
+        projectId: value,
+        assigneeId: keepAssignee ? f.assigneeId : DEFAULT_ASSIGNEE,
+        // Parents, releases and sprints belong to a project.
+        parentId: NO_PARENT,
+        releaseId: NO_RELEASE,
+        cycleId: BACKLOG,
+        workType: value === PERSONAL && f.workType === "subtask" ? "task" : f.workType,
+      };
     });
+  }
+
+  function onWorkTypeChange(type: TaskType) {
+    setForm((f) => {
+      const parent = options?.parents.find((p) => p.id === f.parentId);
+      return { ...f, workType: type, parentId: parent && canBeParentOf(parent.type, type) ? f.parentId : NO_PARENT };
+    });
+  }
+
+  function onSprintChange(value: string) {
+    setForm((f) => ({ ...f, cycleId: value }));
   }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.title.trim()) {
       toast.error("Give the task a title.");
+      return;
+    }
+    if (!editing && form.cadence === "once" && form.workType === "subtask" && form.parentId === NO_PARENT) {
+      toast.error(SUBTASK_NEEDS_PARENT);
       return;
     }
     startTransition(async () => {
@@ -177,7 +234,7 @@ export function TaskDialog({
           : form.assigneeId === UNASSIGNED
             ? ""
             : form.assigneeId;
-      const res = await saveTask({
+      const fields = {
         id: task?.id,
         title: form.title,
         notes: form.notes || undefined,
@@ -194,7 +251,15 @@ export function TaskDialog({
               estimate: form.estimate.trim() || undefined,
             }
           : {}),
-      });
+      };
+      const res = planning
+        ? await createTaskIn({
+            ...fields,
+            parentId: form.parentId === NO_PARENT ? undefined : form.parentId,
+            releaseId: form.releaseId === NO_RELEASE || sprintRelease ? null : form.releaseId,
+            cycleId: form.cycleId === BACKLOG ? null : form.cycleId,
+          })
+        : await saveTask(fields);
       if (res.ok) {
         if (!editing && res.id && onCreated) await onCreated(res.id);
         toast.success(editing ? "Task updated" : "Task created");
@@ -400,13 +465,13 @@ export function TaskDialog({
               <div className="grid gap-x-4 gap-y-5 sm:grid-cols-3">
                 <div className="grid gap-2">
                   <Label htmlFor={`worktype-${idp}`}>Work type</Label>
-                  <Select value={form.workType} onValueChange={(v) => set("workType", v as TaskType)}>
+                  <Select value={form.workType} onValueChange={(v) => onWorkTypeChange(v as TaskType)}>
                     <SelectTrigger id={`worktype-${idp}`} className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       {TASK_TYPES.map((t) => (
-                        <SelectItem key={t.value} value={t.value}>
+                        <SelectItem key={t.value} value={t.value} disabled={t.value === "subtask" && form.projectId === PERSONAL}>
                           <TaskTypeIcon type={t.value} showTask />
                           {t.label}
                         </SelectItem>
@@ -441,6 +506,93 @@ export function TaskDialog({
                     placeholder="e.g. 6h or 2d"
                     maxLength={40}
                   />
+                </div>
+              </div>
+            )}
+
+            {planning && (
+              <div className="grid gap-x-4 gap-y-4 rounded-lg border bg-muted/30 p-4 sm:grid-cols-2 [&>*]:min-w-0">
+                {form.workType !== "epic" && (
+                  <div className="grid gap-2 sm:col-span-2">
+                    <Label htmlFor={`parent-${idp}`}>
+                      Parent{" "}
+                      <span className="font-normal text-muted-foreground">
+                        {form.workType === "subtask" ? "(required)" : "(optional)"}
+                      </span>
+                    </Label>
+                    <Select value={form.parentId} onValueChange={(v) => set("parentId", v)} disabled={!options}>
+                      <SelectTrigger
+                        id={`parent-${idp}`}
+                        className="w-full min-w-0 *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate"
+                        aria-invalid={form.workType === "subtask" && form.parentId === NO_PARENT ? true : undefined}
+                      >
+                        <SelectValue placeholder={options ? "None" : "Loading…"} />
+                      </SelectTrigger>
+                      <SelectContent className="max-h-72">
+                        <SelectItem value={NO_PARENT} disabled={form.workType === "subtask"}>
+                          {form.workType === "subtask" ? "Pick a story, task or bug" : "None (stands alone)"}
+                        </SelectItem>
+                        {parentChoices.length > 0 && <SelectSeparator />}
+                        {parentChoices.map((p) => (
+                          <SelectItem key={p.id} value={p.id} textValue={`${p.key} ${p.title}`}>
+                            <TaskTypeIcon type={p.type} showTask />
+                            <span className="font-mono text-xs text-muted-foreground">{p.key}</span>
+                            <span className="truncate">{p.title}</span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {options && form.workType === "subtask" && parentChoices.length === 0 && (
+                      <p className="text-xs text-muted-foreground">No open story, task or bug yet. Create one first, then add sub-tasks under it.</p>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid gap-2">
+                  <Label htmlFor={`release-${idp}`}>Release</Label>
+                  <Select
+                    value={sprintRelease ? sprintRelease.id : form.releaseId}
+                    onValueChange={(v) => set("releaseId", v)}
+                    disabled={!options || Boolean(sprintRelease)}
+                  >
+                    <SelectTrigger id={`release-${idp}`} className="w-full min-w-0 *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate">
+                      <SelectValue placeholder={options ? "None" : "Loading…"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_RELEASE}>No release</SelectItem>
+                      {(options?.releases.length ?? 0) > 0 && <SelectSeparator />}
+                      {options?.releases.map((r) => (
+                        <SelectItem key={r.id} value={r.id}>
+                          {r.name || "Release"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {sprintRelease && <p className="text-xs text-muted-foreground">Set by the sprint you picked.</p>}
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor={`sprint-${idp}`}>Sprint</Label>
+                  <Select value={form.cycleId} onValueChange={onSprintChange} disabled={!options}>
+                    <SelectTrigger id={`sprint-${idp}`} className="w-full min-w-0 *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate">
+                      <SelectValue placeholder={options ? "Backlog" : "Loading…"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={BACKLOG}>Backlog (no sprint)</SelectItem>
+                      {(options?.sprints.length ?? 0) > 0 && <SelectSeparator />}
+                      {options?.sprints
+                        .filter((c) => form.releaseId === NO_RELEASE || !c.releaseId || c.releaseId === form.releaseId || c.id === form.cycleId)
+                        .map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name || "Sprint"}
+                            {c.status === "active" && <span className="text-xs text-muted-foreground">· running</span>}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  {options && options.sprints.length === 0 && (
+                    <p className="text-xs text-muted-foreground">No sprints planned. It goes to the backlog.</p>
+                  )}
                 </div>
               </div>
             )}

@@ -139,9 +139,17 @@ function EffortFields({
             </SelectTrigger>
             <SelectContent>
               {TASK_TYPES.map((t) => (
-                <SelectItem key={t.value} value={t.value}>
+                <SelectItem
+                  key={t.value}
+                  value={t.value}
+                  disabled={t.value === "subtask" && !data.parent && data.type !== "subtask"}
+                  textValue={t.label}
+                >
                   <TaskTypeIcon type={t.value} showTask />
                   {t.label}
+                  {t.value === "subtask" && !data.parent && data.type !== "subtask" && (
+                    <span className="text-xs text-muted-foreground">· needs a parent</span>
+                  )}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -176,7 +184,9 @@ function EffortFields({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NONE}>No parent</SelectItem>
+                    <SelectItem value={NONE} disabled={data.type === "subtask"}>
+                      {data.type === "subtask" ? "No parent (a sub-task needs one)" : "No parent"}
+                    </SelectItem>
                     {data.parent && !data.parentOptions.some((o) => o.id === data.parent!.id) && (
                       <SelectItem value={data.parent.id}>
                         <TaskTypeIcon type={data.parent.type} showTask />

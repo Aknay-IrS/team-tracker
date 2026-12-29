@@ -34,6 +34,8 @@ RUN npx esbuild scripts/migrate.mjs --bundle --platform=node --format=esm --targ
       --external:pg-native --log-level=warning \
       --banner:js="import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);" \
       --outfile=/out/migrate.mjs
+# Licence texts of the packages the app uses (the minimal server leaves them out).
+RUN node scripts/third-party-notices.mjs /out/THIRD-PARTY-NOTICES.txt
 
 # ── 3. Runtime ────────────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS runner
@@ -59,6 +61,7 @@ COPY --from=build --chown=node:node /src/.next/static ./.next/static
 COPY --from=build --chown=node:node /src/public ./public
 COPY --from=build --chown=node:node /src/drizzle ./drizzle
 COPY --from=build --chown=node:node /out/migrate.mjs ./scripts/migrate.mjs
+COPY --from=build --chown=node:node /out/THIRD-PARTY-NOTICES.txt ./THIRD-PARTY-NOTICES.txt
 COPY --chown=node:node --chmod=755 scripts/docker-entrypoint.sh ./scripts/docker-entrypoint.sh
 
 USER node

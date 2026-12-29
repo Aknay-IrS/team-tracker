@@ -336,6 +336,8 @@ const PAGES: HelpEntry[] = [
           points: [
             "Type and effort: epic, story, task, bug or sub-task; its parent; story points; an estimate in hours; time logged against it; and what's left.",
             "When you create a one-off task you can set its work type, story points and estimate straight away; Schedule picks one-off, daily or weekly.",
+            "In a project, New task also asks where the work goes: Parent (the epic or story it belongs to), Release, and Sprint or Backlog. Picking a sprint that sits in a release puts the task in that release too.",
+            "A sub-task always has a parent: a story, task or bug. You can't create one without a parent or remove its parent; change its type first.",
             "Estimates accept 6, 6h, 1h 30m or 2d (a day is 8 hours). An epic can hold stories, tasks and bugs; a story can hold tasks, bugs and sub-tasks.",
             "Planning: goal and sprint.",
             "Checklist: small steps. Promote to task turns an item into its own task, linked as a sub-task.",
